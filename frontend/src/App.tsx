@@ -91,7 +91,7 @@ export function App() {
   const piProblem = status && (status.piError || (!status.node.ok && status.node.error));
 
   return (
-    <div className="app">
+    <div className={`app${selected ? " open" : ""}`}>
       <aside className="sidebar">
         <header>
           <strong>Pi Desktop</strong>
@@ -143,7 +143,7 @@ export function App() {
           </div>
         )}
         {selected ? (
-          <Chat key={selected} host={HOST} session={selected} onReopen={open} />
+          <Chat key={selected} host={HOST} session={selected} onReopen={open} onBack={() => select("")} />
         ) : (
           <div className="empty">왼쪽에서 대화를 고르거나 폴더를 여세요.</div>
         )}

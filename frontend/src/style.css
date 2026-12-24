@@ -34,6 +34,7 @@
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
+@supports (height: 100dvh) { #root { height: 100dvh; } }
 code, pre { font-family: ui-monospace, "SF Mono", Consolas, "D2Coding", "Noto Sans Mono CJK KR", monospace; font-size: 0.92em; }
 pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 button { font: inherit; color: inherit; background: var(--raised); border: 1px solid var(--line); border-radius: 7px; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
@@ -132,7 +133,26 @@ summary { cursor: pointer; }
 .picker li button { width: 100%; text-align: left; background: none; border-color: transparent; }
 .picker li button:hover { background: var(--raised); }
 
+.back { display: none; }
+@media (hover: none) { .entry .close { opacity: 1; } }
+
+/* A phone: the list or the conversation, one at a time. */
 @media (max-width: 620px) {
-  .app { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
-  .sidebar { border-right: 0; border-bottom: 1px solid var(--line); max-height: 34vh; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .app:not(.open) main { order: -1; }
+  .app:not(.open) .empty { display: none; }
+  .app.open { grid-template-rows: minmax(0, 1fr); }
+  .app.open .sidebar { display: none; }
+  .sidebar { border-right: 0; padding: 14px; }
+  .sidebar .primary { padding: 11px; }
+  .entry > button:first-child { padding: 10px 6px; }
+  .entry .close, .back { min-width: 44px; min-height: 44px; font-size: 20px; }
+  .back { display: block; }
+  input, textarea { font-size: 16px; }
+  .chat > header { align-items: center; gap: 4px; padding: 4px 14px 4px 4px; }
+  .chat > header .path { display: none; }
+  .column { padding: 14px; }
+  .bottom { padding-top: 0; }
+  .composer textarea { padding: 10px 12px; }
+  .composer button, .actions button { min-height: 44px; }
 }

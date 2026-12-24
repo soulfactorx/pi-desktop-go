@@ -147,3 +147,22 @@ test("Pi가 죽으면 이유를 보이고 다시 열 수 있다", async ({ page 
   await say(page, "살았니");
   await expect(log(page)).toContainText("메아리: 살았니");
 });
+
+test("휴대폰에서는 목록과 대화를 하나씩 보이고, 엔터는 줄을 바꾼다", async ({ browser }) => {
+  const phone = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
+  const page = await phone.newPage();
+  await openFolder(page);
+  await expect(page.getByRole("button", { name: "폴더 열기" })).toBeHidden();
+  const box = page.getByLabel("메시지", { exact: true });
+  await box.fill("하나");
+  await box.press("Enter");
+  await box.pressSequentially("둘");
+  await expect(box).toHaveValue("하나\n둘");
+  await page.getByRole("button", { name: "보내기" }).tap();
+  await expect(log(page)).toContainText("메아리: 하나 둘");
+  await page.getByRole("button", { name: "대화 목록" }).tap();
+  await expect(page.getByRole("button", { name: "폴더 열기" })).toBeVisible();
+  await expect(log(page)).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  await phone.close();
+});

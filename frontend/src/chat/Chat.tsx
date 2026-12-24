@@ -6,7 +6,7 @@ import { formatTokens, type AssistantBlock, type ChatItem } from "./chat-state";
 import { Markdown } from "./Markdown";
 import { useSession } from "./useSession";
 
-export function Chat(props: { host: string; session: string; onReopen: (cwd: string, sessionFile?: string) => Promise<void> }) {
+export function Chat(props: { host: string; session: string; onReopen: (cwd: string, sessionFile?: string) => Promise<void>; onBack: () => void }) {
   const { host, session } = props;
   const { chat, state, loaded, tell } = useSession(host, session);
   const ended = state?.gone || !!state?.exit || state?.session?.state === "exited";
@@ -36,6 +36,9 @@ export function Chat(props: { host: string; session: string; onReopen: (cwd: str
   return (
     <section className="chat">
       <header>
+        <button className="ghost back" aria-label="대화 목록" onClick={props.onBack}>
+          ‹
+        </button>
         <strong>{info ? folderName(info.cwd) : "대화"}</strong>
         <span className="path">{info?.cwd}</span>
         {chat.running && <span className="working">작업 중…</span>}
@@ -99,6 +102,9 @@ export function Chat(props: { host: string; session: string; onReopen: (cwd: str
   );
 }
 
+/** A touch keyboard: it has no Shift+Enter, and opens over what is being read. */
+const touch = matchMedia("(pointer: coarse)").matches;
+
 function Composer(props: {
   disabled: boolean;
   running: boolean;
@@ -140,17 +146,17 @@ function Composer(props: {
     >
       <textarea
         ref={area}
-        autoFocus
+        autoFocus={!touch}
         rows={1}
         value={text}
         readOnly={sending}
         aria-label="메시지"
-        placeholder={props.running ? "작업 중에 보낼 말 (Enter)" : "Pi에게 할 말 (Enter로 보내기, Shift+Enter로 줄 바꿈, !로 명령 실행)"}
+        placeholder={touch ? "Pi에게 할 말" : props.running ? "작업 중에 보낼 말 (Enter)" : "Pi에게 할 말 (Enter로 보내기, Shift+Enter로 줄 바꿈, !로 명령 실행)"}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           // Enter while a Korean syllable is being composed only ends it;
           // WebKit tells so by keyCode 229 alone.
-          if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (touch || e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
           e.preventDefault();
           void submit();
         }}
