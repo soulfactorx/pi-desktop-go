@@ -20,6 +20,26 @@ go run ./cmd/build                          # build/bin/pi-desktop
 go run ./cmd/build -os windows -arch amd64  # Windows용은 어디서나 빌드됩니다
 ```
 
+### Android (Termux)
+
+창 없이 데몬과 웹 화면만 켜는 `pi-desktop-server`를 씁니다. 같은 휴대폰의 브라우저로 봅니다.
+
+```sh
+go run ./cmd/build -server -os android -arch arm64   # PC에서 빌드. CI의 Artifacts에도 있습니다
+```
+
+Termux에서([GitHub나 F-Droid 판](https://github.com/termux/termux-app#installation)):
+
+```sh
+pkg upgrade && pkg install nodejs-lts
+npm install -g --ignore-scripts @earendil-works/pi-coding-agent
+pi                              # 처음 한 번: /login 으로 모델에 로그인하고 /quit
+install -m 700 pi-desktop-server $PREFIX/bin/
+pi-desktop-server
+```
+
+브라우저가 열리지 않으면 화면에 나온 주소를 여세요. 주소에 붙은 열쇠가 있어야 들어갈 수 있습니다. 휴대폰의 다른 앱도 `127.0.0.1`에 닿을 수 있기 때문입니다.
+
 ## 개발
 
 ```sh

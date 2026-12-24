@@ -1,0 +1,52 @@
+#!/bin/sh
+# Tries pi-desktop-server where it will be used: in Termux, with Termux's own
+# Node and the real Pi. Run by CI in termux/termux-docker.
+#   test.sh <folder with pi-desktop-server and mock-llm.mjs>
+set -eu
+dir=$1
+if [ -n "${TERMUX_TEST_INSTALL-1}" ]; then
+	yes | pkg upgrade -y >/dev/null 2>&1 || true
+	pkg install -y nodejs-lts curl >/dev/null
+	npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent
+fi
+echo "$(uname -m) Node $(node --version) Pi $(pi --version)"
+mkdir -p "$HOME/app" "$HOME/.pi/agent"
+cp "$dir/pi-desktop-server" "$HOME/app/"
+chmod 700 "$HOME/app/pi-desktop-server"
+echo '{"providers":{"mock":{"baseUrl":"http://127.0.0.1:18080/v1","api":"openai-completions","apiKey":"x","models":[{"id":"m"}]}}}' >"$HOME/.pi/agent/models.json"
+echo '{"defaultProvider":"mock","defaultModel":"m"}' >"$HOME/.pi/agent/settings.json"
+node "$dir/mock-llm.mjs" &
+llm=$!
+
+at=http://127.0.0.1:34118
+start() {
+	"$HOME/app/pi-desktop-server" -no-open >"$HOME/app/log" 2>&1 &
+	server=$!
+	i=0
+	until curl -s -o /dev/null $at/; do
+		i=$((i + 1))
+		[ $i -lt 50 ] || { cat "$HOME/app/log"; exit 1; }
+		sleep 0.2
+	done
+}
+call() { curl -s -b "$HOME/app/jar" -H 'Content-Type: application/json' -d "$2" "$at/api/call/$1"; }
+must() { case "$2" in *"$3"*) echo "ok: $1" ;; *) echo "FAILED: $1: $2"; cat "$HOME"/.pi-desktop-go/pi/run/agentd.log || true; exit 1 ;; esac }
+
+start
+must "a stranger is turned away" "$(curl -s -o /dev/null -w '%{http_code}' $at/)" 401
+address=$(grep -o 'http://[^ ]*' "$HOME/app/log")
+must "the address lets a browser in" "$(curl -s -L -c "$HOME/app/jar" "$address")" 'id="root"'
+must "Pi and Node are found" "$(call PiStatus '["local"]')" '"source":"path"'
+opened=$(call OpenSession "[\"local\",{\"cwd\":\"$HOME\"}]")
+must "a conversation opens" "$opened" '"state":"running"'
+id=$(echo "$opened" | sed 's/.*"sessionId":"\([^"]*\)".*/\1/')
+must "Pi takes a prompt" "$(call Send "[\"local\",\"$id\",{\"type\":\"prompt\",\"message\":\"안녕\"}]")" '"success":true'
+must "the answer streams" "$(timeout 15 curl -sN -b "$HOME/app/jar" "$at/api/stream?host=local&session=$id" | timeout 12 sed '/agent_settled\|답합니다"/q')" '답합니다'
+must "a command runs" "$(call Send "[\"local\",\"$id\",{\"type\":\"bash\",\"command\":\"echo from-\$((40+2))\"}]")" 'from-42'
+kill $server
+wait $server || true
+start
+must "the conversation outlives the server" "$(call Sessions '["local"]')" "$id"
+call CloseSession "[\"local\",\"$id\"]" >/dev/null
+kill $server $llm
+echo "all ok"

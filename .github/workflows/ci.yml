@@ -81,3 +81,29 @@ jobs:
           (cd .pi-desktop && npm ci --ignore-scripts --no-audit --no-fund)
           go run ./cmd/build -host
           scripts/conformance/run.sh .pi-desktop internal/hostbin/bin/pi-desktop-host
+
+  # The web server in Termux's own container, with its Node and the real Pi:
+  # an Android phone but for the phone's kernel rules.
+  termux:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: go run ./cmd/build -server -os android -arch arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pi-desktop-server-android-arm64
+          path: build/bin/pi-desktop-server
+          retention-days: 7
+      - name: Try it in Termux
+        run: |
+          mkdir -m 755 /tmp/t && cp build/bin/pi-desktop-server scripts/termux/* /tmp/t/ && chmod -R a+rX /tmp/t
+          docker run --rm --privileged -v /tmp/t:/t:ro termux/termux-docker:aarch64 bash /t/test.sh /t

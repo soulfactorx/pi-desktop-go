@@ -5,6 +5,7 @@
 //	go run ./cmd/build                       # for this machine, into build/bin
 //	go run ./cmd/build -host                 # only the daemon's program
 //	go run ./cmd/build -os windows -arch amd64
+//	go run ./cmd/build -server -os android -arch arm64   # the web server, for Termux
 package main
 
 import (
@@ -20,15 +21,16 @@ func main() {
 	goos := flag.String("os", runtime.GOOS, "system to build for")
 	goarch := flag.String("arch", runtime.GOARCH, "processor to build for")
 	onlyHost := flag.Bool("host", false, "build only the daemon's program")
+	server := flag.Bool("server", false, "build pi-desktop-server (for a browser) in place of the desktop program")
 	noUI := flag.Bool("no-ui", false, "take the UI already in frontend/dist")
 	flag.Parse()
-	if err := build(*goos, *goarch, *onlyHost, *noUI); err != nil {
+	if err := build(*goos, *goarch, *onlyHost, *server, *noUI); err != nil {
 		fmt.Fprintln(os.Stderr, "build:", err)
 		os.Exit(1)
 	}
 }
 
-func build(goos, goarch string, onlyHost, noUI bool) error {
+func build(goos, goarch string, onlyHost, server, noUI bool) error {
 	exe := ""
 	if goos == "windows" {
 		exe = ".exe"
@@ -53,6 +55,10 @@ func build(goos, goarch string, onlyHost, noUI bool) error {
 		if err := run("frontend", nil, "npm", "run", "build"); err != nil {
 			return err
 		}
+	}
+	if server {
+		return run(".", append(target, "CGO_ENABLED=0"), "go", "build", "-trimpath", "-ldflags", "-s -w",
+			"-o", filepath.Join("build", "bin", "pi-desktop-server"+exe), "./cmd/pi-desktop-server")
 	}
 	flags := "-s -w"
 	env := target
