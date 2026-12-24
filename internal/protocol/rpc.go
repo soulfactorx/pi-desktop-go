@@ -221,6 +221,12 @@ func (p *Peer) Notify(method string, params any) {
 
 // Call sends a request and waits for its answer; into may be nil.
 func (p *Peer) Call(ctx context.Context, method string, params, into any) error {
+	return p.Start(method, params)(ctx, into)
+}
+
+// Start sends a request and returns how to wait for its answer: the request
+// has its place among the others when Start returns.
+func (p *Peer) Start(method string, params any) func(ctx context.Context, into any) error {
 	ch := make(chan reply, 1)
 	p.mu.Lock()
 	p.nextID++
@@ -232,29 +238,32 @@ func (p *Peer) Call(ctx context.Context, method string, params, into any) error 
 		delete(p.pending, string(id))
 		p.mu.Unlock()
 	}
-	if err := p.send(outMessage{"2.0", id, method, params}); err != nil {
-		forget()
-		return err
-	}
-	var r reply
-	select {
-	case r = <-ch:
-	case <-p.closed:
-		// The answer may have come just before the end.
+	sent := p.send(outMessage{"2.0", id, method, params})
+	return func(ctx context.Context, into any) error {
+		if sent != nil {
+			forget()
+			return sent
+		}
+		var r reply
 		select {
 		case r = <-ch:
-		default:
+		case <-p.closed:
+			// The answer may have come just before the end.
+			select {
+			case r = <-ch:
+			default:
+				forget()
+				return ErrClosed
+			}
+		case <-ctx.Done():
 			forget()
-			return ErrClosed
+			return ctx.Err()
 		}
-	case <-ctx.Done():
-		forget()
-		return ctx.Err()
+		if r.err != nil || into == nil {
+			return r.err
+		}
+		return json.Unmarshal(r.result, into)
 	}
-	if r.err != nil || into == nil {
-		return r.err
-	}
-	return json.Unmarshal(r.result, into)
 }
 
 func (p *Peer) send(v any) error {

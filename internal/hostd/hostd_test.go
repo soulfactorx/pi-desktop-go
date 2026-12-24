@@ -105,7 +105,6 @@ func startTestDaemon(t *testing.T) func() *app {
 		case <-time.After(10 * time.Second):
 			t.Error("the daemon didn't end")
 		}
-		held = nil
 	})
 	return join
 }

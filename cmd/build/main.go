@@ -1,0 +1,79 @@
+// Command build makes the app: the host daemon's program, the UI, and the
+// desktop program with both inside. A Go program, so that it is the same on
+// Windows, macOS and Linux.
+//
+//	go run ./cmd/build                       # for this machine, into build/bin
+//	go run ./cmd/build -host                 # only the daemon's program
+//	go run ./cmd/build -os windows -arch amd64
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+)
+
+func main() {
+	goos := flag.String("os", runtime.GOOS, "system to build for")
+	goarch := flag.String("arch", runtime.GOARCH, "processor to build for")
+	onlyHost := flag.Bool("host", false, "build only the daemon's program")
+	noUI := flag.Bool("no-ui", false, "take the UI already in frontend/dist")
+	flag.Parse()
+	if err := build(*goos, *goarch, *onlyHost, *noUI); err != nil {
+		fmt.Fprintln(os.Stderr, "build:", err)
+		os.Exit(1)
+	}
+}
+
+func build(goos, goarch string, onlyHost, noUI bool) error {
+	exe := ""
+	if goos == "windows" {
+		exe = ".exe"
+	}
+	target := []string{"GOOS=" + goos, "GOARCH=" + goarch}
+
+	// The daemon needs no C library: it has to run on any Linux, an SSH
+	// host's too. Only the target's own goes into the app.
+	bin := filepath.Join("internal", "hostbin", "bin")
+	old, _ := filepath.Glob(filepath.Join(bin, "pi-desktop-host*"))
+	for _, f := range old {
+		_ = os.Remove(f)
+	}
+	if err := run(".", append(target, "CGO_ENABLED=0"), "go", "build", "-trimpath", "-ldflags", "-s -w",
+		"-o", filepath.Join(bin, "pi-desktop-host"+exe), "./cmd/pi-desktop-host"); err != nil || onlyHost {
+		return err
+	}
+	if !noUI {
+		if err := run("frontend", nil, "npm", "ci", "--no-audit", "--no-fund"); err != nil {
+			return err
+		}
+		if err := run("frontend", nil, "npm", "run", "build"); err != nil {
+			return err
+		}
+	}
+	flags := "-s -w"
+	env := target
+	if goos == "windows" {
+		flags += " -H windowsgui"
+		env = append(env, "CGO_ENABLED=0")
+	} else {
+		env = append(env, "CGO_ENABLED=1")
+	}
+	return run(".", env, "go", "build", "-tags", "production", "-trimpath", "-ldflags", flags,
+		"-o", filepath.Join("build", "bin", "pi-desktop"+exe), ".")
+}
+
+func run(dir string, env []string, name string, args ...string) error {
+	fmt.Println("+", name, args)
+	path, err := exec.LookPath(name) // npm is npm.cmd on Windows
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(path, args...)
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), env...)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	return cmd.Run()
+}

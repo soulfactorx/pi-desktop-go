@@ -1,0 +1,148 @@
+// Package app is what the UI can do. The desktop's windows call the methods
+// of App through Wails, browsers through internal/webserver; nothing else of
+// the program is open to a page.
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os/exec"
+	"time"
+
+	"github.com/soulfactorx/pi-desktop-go/internal/hostbin"
+	"github.com/soulfactorx/pi-desktop-go/internal/hostd"
+	"github.com/soulfactorx/pi-desktop-go/internal/hosts"
+	"github.com/soulfactorx/pi-desktop-go/internal/protocol"
+)
+
+// App holds the hosts. Every exported method is callable from a page: what
+// isn't for pages is a function of this package.
+type App struct {
+	local *hosts.Host
+}
+
+func New() *App {
+	return &App{local: hosts.New(func() (*exec.Cmd, string, error) {
+		path, build, err := hostbin.Path()
+		if err != nil {
+			return nil, "", err
+		}
+		return exec.Command(path, "connect"), build, nil
+	})}
+}
+
+// Stop ends the connections; the daemons go on.
+func Stop(a *App) { a.local.Close() }
+
+// FollowRequest is what a page asks to follow.
+type FollowRequest struct {
+	Host    string `json:"host"`
+	Session string `json:"session"`
+	After   int64  `json:"after"` // the last event the page has
+}
+
+// Follow sends a session's state and events to a page until ctx ends.
+func Follow(ctx context.Context, a *App, r FollowRequest, send func(hosts.Batch) error) error {
+	h, err := a.host(r.Host)
+	if err != nil {
+		return err
+	}
+	return h.Follow(ctx, r.Session, r.After, send)
+}
+
+// host finds a host by its name; "" is this machine. SSH and WSL hosts come
+// later (docs/DESIGN.md).
+func (a *App) host(name string) (*hosts.Host, error) {
+	if name == "" || name == "local" {
+		return a.local, nil
+	}
+	return nil, fmt.Errorf("모르는 호스트입니다: %s", name)
+}
+
+// ask calls a daemon. wait covers what is quick; opening and asking Pi have
+// limits of their own in the daemon.
+func ask[T any](a *App, host, method string, params any, wait time.Duration) (T, error) {
+	var v T
+	h, err := a.host(host)
+	if err != nil {
+		return v, err
+	}
+	ctx := context.Background()
+	if wait > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, wait)
+		defer cancel()
+	}
+	err = h.Call(ctx, method, params, &v)
+	if errors.Is(err, context.DeadlineExceeded) {
+		err = errors.New("호스트가 답하지 않습니다")
+	}
+	return v, err
+}
+
+const quick = 30 * time.Second
+
+// Version is the app's.
+func (a *App) Version() string { return hostd.Version }
+
+func (a *App) HostInfo(host string) (protocol.HostInfo, error) {
+	return ask[protocol.HostInfo](a, host, protocol.HostInfoMethod, nil, quick)
+}
+
+// PiStatus tells whether Pi and Node are there.
+func (a *App) PiStatus(host string) (protocol.PiStatus, error) {
+	return ask[protocol.PiStatus](a, host, protocol.PiStatusMethod, nil, quick)
+}
+
+func (a *App) Sessions(host string) ([]protocol.SessionSummary, error) {
+	return ask[[]protocol.SessionSummary](a, host, protocol.SessionList, nil, quick)
+}
+
+// OpenRequest is what a page may choose about a session. The daemon's other
+// choices (another program for Pi, its environment and arguments) are not
+// for pages.
+type OpenRequest struct {
+	Cwd         string `json:"cwd"`
+	SessionFile string `json:"sessionFile"`
+	Trust       string `json:"trust"` // yes, no, or "" for Pi's own rule
+}
+
+func (a *App) OpenSession(host string, r OpenRequest) (protocol.SessionSummary, error) {
+	v, err := ask[protocol.OpenResult](a, host, protocol.SessionOpen,
+		protocol.OpenParams{Cwd: r.Cwd, SessionFile: r.SessionFile, Trust: r.Trust}, 0)
+	return v.Session, err
+}
+
+// Send gives Pi a command and answers with Pi's response, as it is.
+func (a *App) Send(host, session string, command map[string]json.RawMessage) (json.RawMessage, error) {
+	return ask[json.RawMessage](a, host, protocol.SessionSend, protocol.SendParams{SessionID: session, Command: command}, 0)
+}
+
+// Answer answers a question of one of Pi's extensions.
+func (a *App) Answer(host, session string, answer map[string]json.RawMessage) error {
+	c := map[string]json.RawMessage{}
+	for k, v := range answer {
+		c[k] = v
+	}
+	c["type"] = json.RawMessage(`"extension_ui_response"`)
+	_, err := ask[any](a, host, protocol.SessionSend, protocol.SendParams{SessionID: session, Command: c, NoResponse: true}, quick)
+	return err
+}
+
+// ClaimWriter takes over a session another app has been writing to.
+func (a *App) ClaimWriter(host, session string) error {
+	_, err := ask[any](a, host, protocol.SessionClaimWriter, protocol.SessionRef{SessionID: session}, quick)
+	return err
+}
+
+// CloseSession ends the session's Pi. The conversation's file stays.
+func (a *App) CloseSession(host, session string) error {
+	_, err := ask[any](a, host, protocol.SessionClose, protocol.SessionRef{SessionID: session}, quick)
+	return err
+}
+
+func (a *App) ListDir(host, path string) (protocol.ListDirResult, error) {
+	return ask[protocol.ListDirResult](a, host, protocol.FsListDir, protocol.ListDirParams{Path: path}, quick)
+}
