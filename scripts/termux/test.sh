@@ -7,8 +7,13 @@ dir=$1
 if [ -n "${TERMUX_TEST_INSTALL-1}" ]; then
 	# The main mirror: pkg would pick any, one that is just being filled too.
 	ln -sfn "$PREFIX/etc/termux/mirrors/default" "$PREFIX/etc/termux/chosen_mirrors"
-	yes | pkg upgrade -y >/dev/null 2>&1 || true
-	pkg install -y curl >/dev/null
+	# While the mirror itself is being filled its lists don't fit together.
+	i=0
+	until yes | pkg upgrade -y >/dev/null 2>&1 && pkg install -y curl >/dev/null; do
+		i=$((i + 1))
+		[ $i -lt 8 ] || exit 1
+		sleep 30
+	done
 fi
 mkdir -p "$HOME/app" "$HOME/.pi/agent"
 cp "$dir/pi-desktop-server" "$HOME/app/"
