@@ -48,11 +48,11 @@ func importAgent(look bool) (any, error) {
 	r.Skills = i.folders("skills")
 	i.files("prompts", func(string, []byte) bool { return true })
 	i.file("AGENTS.md")
-	i.lines(filepath.Join("data", "usage.jsonl"))
-	i.lines(filepath.Join("data", "audit.jsonl"))
+	i.lines(filepath.Join("data", "usage.jsonl"), nil)
+	i.lines(filepath.Join("data", "audit.jsonl"), nil)
 	r.Schedules = i.list(filepath.Join("data", "schedules.json"), "schedules", func(s map[string]any) { s["enabled"] = false })
 	r.Rules = i.list(filepath.Join("data", "permissions.json"), "rules", nil)
-	r.Servers = i.servers()
+	r.Servers = i.keys("mcp.json", "mcpServers")
 	return r, i.err
 }
 
@@ -137,16 +137,17 @@ func (i *importer) folders(folder string) (n int) {
 	return n
 }
 
-// lines puts the lines that are missing before those that are here.
-func (i *importer) lines(name string) {
+// lines puts the lines that are missing, and that want says yes to, before
+// those that are here, and counts them.
+func (i *importer) lines(name string, want func(line string) bool) (n int) {
 	old, err := os.ReadFile(filepath.Join(i.from, name))
 	if !i.keep(err) {
-		return
+		return 0
 	}
 	now, err := os.ReadFile(filepath.Join(i.to, name))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		i.keep(err)
-		return
+		return 0
 	}
 	here := map[string]bool{"": true}
 	for l := range strings.Lines(string(now)) {
@@ -154,13 +155,15 @@ func (i *importer) lines(name string) {
 	}
 	var missing strings.Builder
 	for l := range strings.Lines(string(old)) {
-		if l = strings.TrimSpace(l); !here[l] {
+		if l = strings.TrimSpace(l); !here[l] && (want == nil || want(l)) {
 			missing.WriteString(l + "\n")
+			n++
 		}
 	}
-	if missing.Len() > 0 {
+	if n > 0 {
 		i.write(name, append([]byte(missing.String()), now...))
 	}
+	return n
 }
 
 func (i *importer) object(root, name string) map[string]any {
@@ -213,24 +216,43 @@ func hasItem(list []any, item map[string]any) bool {
 	return false
 }
 
-// servers adds the MCP servers whose names are not here yet.
-func (i *importer) servers() (n int) {
-	const key = "mcpServers"
-	old, now := i.object(i.from, "mcp.json"), i.object(i.to, "mcp.json")
-	have, _ := now[key].(map[string]any)
-	if have == nil {
-		have = map[string]any{}
+// keys adds what a JSON file's object lacks, by its names, and counts it.
+// The object is the file's own, or with key the one in it.
+func (i *importer) keys(name, key string) (n int) {
+	old, now := i.object(i.from, name), i.object(i.to, name)
+	theirs, have := old, now
+	if key != "" {
+		theirs, _ = old[key].(map[string]any)
+		if have, _ = now[key].(map[string]any); have == nil {
+			have = map[string]any{}
+			now[key] = have
+		}
 	}
-	theirs, _ := old[key].(map[string]any)
-	for name, s := range theirs {
-		if _, ok := have[name]; !ok {
-			have[name] = s
+	for k, v := range theirs {
+		if _, ok := have[k]; !ok {
+			have[k] = v
 			n++
 		}
 	}
 	if n > 0 {
-		now[key] = have
-		i.put("mcp.json", now)
+		i.put(name, now)
+	}
+	return n
+}
+
+// objects copies the JSON files in a folder, each changed first, and counts
+// them. Those that change says no to stay.
+func (i *importer) objects(folder string, change func(map[string]any) bool) (n int) {
+	files, _ := filepath.Glob(filepath.Join(i.from, folder, "*.json"))
+	for _, f := range files {
+		name := filepath.Join(folder, filepath.Base(f))
+		if i.has(name) {
+			continue
+		}
+		if o := i.object(i.from, name); i.err == nil && len(o) > 0 && change(o) {
+			i.put(name, o)
+			n++
+		}
 	}
 	return n
 }

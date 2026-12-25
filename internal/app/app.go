@@ -186,6 +186,11 @@ func (a *App) AgentImport(host string, look bool) (protocol.AgentImported, error
 	return ask[protocol.AgentImported](a, host, protocol.AgentImportMethod, protocol.AgentImport{Look: look}, 5*time.Minute)
 }
 
+// MateImport does the same for Mate's data.
+func (a *App) MateImport(host string, look bool) (protocol.MateImported, error) {
+	return ask[protocol.MateImported](a, host, protocol.MateImportMethod, protocol.AgentImport{Look: look}, 5*time.Minute)
+}
+
 // StartLogin begins signing in to a provider: with an account (oauth) or a
 // key (api_key). What it asks and tells comes with ReadLogin.
 func (a *App) StartLogin(host, provider, kind string) (protocol.LoginRef, error) {
