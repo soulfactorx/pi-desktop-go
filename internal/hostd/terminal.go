@@ -54,7 +54,7 @@ func startTerminal(p protocol.TerminalOpen, ended func()) (*terminal, error) {
 		name, args = shell()
 		args = append(args, "-c", installCommand(err == nil))
 		env = os.Environ()
-	case "pi", "update": // Pi's own screen, for what only it has; or Pi updating itself
+	case "pi", "update", "package": // Pi's own screen, for what only it has; or Pi updating itself or its packages
 		pi, err := locatePi("")
 		if err != nil {
 			return nil, err
@@ -64,10 +64,15 @@ func startTerminal(p protocol.TerminalOpen, ended func()) (*terminal, error) {
 			return nil, err
 		}
 		name, args = node.path, append(caArgs(node.version), pi.CliPath)
-		if p.Kind == "pi" {
+		switch {
+		case p.Kind == "pi":
 			args = append(args, "--no-session")
-		} else {
+		case p.Kind == "update":
 			args = append(args, "update", "--self")
+		case len(p.Args) > 0 && slices.Contains([]string{"install", "remove", "update"}, p.Args[0]):
+			args = append(args, p.Args...)
+		default:
+			return nil, protocol.Errorf(protocol.CodeInvalidParams, "모르는 명령입니다: %v", p.Args)
 		}
 		env = piEnv(pi, node, nil)
 	default:

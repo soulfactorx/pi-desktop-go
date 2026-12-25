@@ -9,7 +9,8 @@ export function Modal(props: { label: string; onClose: () => void; className?: s
     const before = document.activeElement;
     if (!box.current!.contains(before)) box.current!.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.isComposing) close.current();
+      // One box can be over another: the last one is on top.
+      if (e.key === "Escape" && !e.isComposing && [...document.querySelectorAll(".box")].at(-1) === box.current) close.current();
     };
     document.addEventListener("keydown", onKey);
     return () => {

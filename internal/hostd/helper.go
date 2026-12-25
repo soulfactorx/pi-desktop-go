@@ -61,9 +61,9 @@ func ownFile(name string, content []byte) (string, error) {
 
 // helperLine is one of those the helper writes; ask and tell are for the page.
 type helperLine struct {
-	Providers json.RawMessage `json:"providers"`
-	Failed    string          `json:"failed"`
-	Done      bool            `json:"done"`
+	Answer json.RawMessage `json:"answer"`
+	Failed string          `json:"failed"`
+	Done   bool            `json:"done"`
 }
 
 // askHelper runs the helper for one answer.
@@ -86,8 +86,8 @@ func askHelper(args ...string) (json.RawMessage, error) {
 		if l.Failed != "" {
 			return nil, errors.New(l.Failed)
 		}
-		if l.Providers != nil {
-			answer = l.Providers
+		if l.Answer != nil {
+			answer = l.Answer
 		}
 		if l.Done {
 			return answer, nil

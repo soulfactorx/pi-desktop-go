@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { createServer as createWebServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
@@ -439,6 +439,96 @@ test("Pi가 없는 컴퓨터에서 화면만으로 설치하고, 로그인하고
   registry.close();
 });
 
+test("내 서버와 설정을 고치고, 파일의 다른 것은 그대로 둔다", async ({ page }) => {
+  const own = createWebServer((q, answer) => answer.writeHead(q.headers.authorization === "Bearer sk-own" ? 200 : 401).end('{"data":[{"id":"big"},{"id":"small"}]}')).listen(0, "127.0.0.1");
+  await once(own, "listening");
+  mkdirSync(join(home, "agent"));
+  const file = (name: string) => join(home, "agent", name);
+  const read = (name: string) => JSON.parse(readFileSync(file(name), "utf8"));
+  writeFileSync(file("settings.json"), '{"theme":"dark","retry":{"maxRetries":2}}');
+  await openFolder(page);
+  await page.getByRole("button", { name: "Pi 관리" }).click();
+  const panel = page.getByRole("dialog", { name: "Pi 관리" });
+
+  await panel.getByRole("tab", { name: "내 모델" }).click();
+  await panel.getByRole("button", { name: "그 밖의 OpenAI 호환 서버" }).click();
+  await panel.getByLabel("이름", { exact: true }).fill("mine");
+  await panel.getByLabel("주소").fill(`http://127.0.0.1:${(own.address() as AddressInfo).port}/v1/`);
+  await panel.getByLabel("API 키").fill("sk-own");
+  await panel.getByRole("button", { name: "서버에서 모델 불러오기" }).click();
+  await expect(panel.getByRole("status")).toContainText("2개");
+  await panel.getByRole("button", { name: "빼기" }).last().click();
+  await panel.getByRole("button", { name: "저장" }).click();
+  await expect(panel).toContainText("모델 1개");
+  expect(read("models.json").providers.mine).toMatchObject({ api: "openai-completions", apiKey: "sk-own", models: [{ id: "big" }] });
+  await panel.getByRole("button", { name: "고치기", exact: true }).click();
+  await expect(panel.getByLabel("API 키")).toHaveValue(""); // it isn't shown again
+  await panel.getByRole("button", { name: "취소" }).click();
+
+  await panel.getByRole("tab", { name: "설정" }).click();
+  await panel.getByLabel("일시적인 오류에 다시 시도하기").selectOption("끔");
+  await expect.poll(() => read("settings.json")).toEqual({ theme: "dark", retry: { maxRetries: 2, enabled: false } });
+  await expect(panel.getByLabel("다시 시도하는 횟수")).toHaveValue("2");
+  await panel.getByLabel("다시 시도하는 횟수").fill("");
+  await panel.getByLabel("다시 시도하는 횟수").press("Enter");
+  await expect.poll(() => read("settings.json")).toEqual({ theme: "dark", retry: { enabled: false } });
+  await panel.getByLabel("어디의 설정").selectOption(home);
+  await panel.getByLabel("처음에 쓸 모델").selectOption("two");
+  await expect.poll(() => existsSync(join(home, ".pi", "settings.json")) && JSON.parse(readFileSync(join(home, ".pi", "settings.json"), "utf8"))).toEqual({ defaultModel: "two", defaultProvider: "fake" });
+
+  await panel.getByRole("button", { name: "파일 고치기" }).click();
+  await panel.getByLabel("파일 내용").fill("{");
+  await panel.getByRole("button", { name: "저장" }).click();
+  await expect(panel.getByRole("alert")).toContainText("문법");
+  await panel.getByLabel("파일 내용").fill('{"defaultModel":"one"}');
+  await panel.getByRole("button", { name: "저장" }).click();
+  await expect(panel.getByLabel("처음에 쓸 모델")).toContainText("one");
+  own.close();
+});
+
+test("스킬을 만들고 끄고 지우고, 패키지를 찾아 설치한다", async ({ page }) => {
+  const npm = createWebServer((q, answer) => {
+    const search = { total: 1, objects: [{ package: { name: "pi-nice", version: "1.0.0", description: "좋은 도구", date: "2026-01-01T00:00:00Z", publisher: { username: "kim" } }, downloads: { monthly: 1234 } }] };
+    const detail = { readme: "# 설명서", "dist-tags": { latest: "1.0.0" }, versions: { "1.0.0": { license: "MIT", pi: { extensions: ["./x.ts"] }, scripts: { postinstall: "x" } } } };
+    answer.end(JSON.stringify(q.url!.startsWith("/-/v1/search") ? search : detail));
+  }).listen(0, "127.0.0.1");
+  await once(npm, "listening");
+  await stop();
+  await start({ npm_config_registry: `http://127.0.0.1:${(npm.address() as AddressInfo).port}` });
+  await page.goto(url());
+  await page.getByRole("button", { name: "Pi 관리" }).click();
+  const panel = page.getByRole("dialog", { name: "Pi 관리" });
+  await panel.getByRole("tab", { name: "확장·스킬" }).click();
+  await panel.getByRole("button", { name: "새 스킬 만들기" }).click();
+  await page.keyboard.press("Escape");
+  await panel.getByRole("button", { name: "새 스킬 만들기" }).click();
+  const naming = page.getByRole("dialog", { name: "이름" });
+  await naming.getByRole("textbox").fill("review");
+  await naming.getByRole("button", { name: "확인" }).click();
+  await expect(panel.getByLabel("파일 내용")).toHaveValue(/name: review/);
+  await panel.getByLabel("파일 내용").fill("---\nname: review\ndescription: 코드를 봅니다\n---\n");
+  await panel.getByRole("button", { name: "저장" }).click();
+  const skills = panel.getByRole("region", { name: "스킬" });
+  await expect(skills).toContainText("코드를 봅니다");
+  const file = join(home, "agent", "settings.json");
+  const settings = () => existsSync(file) && JSON.parse(readFileSync(file, "utf8"));
+  await skills.getByRole("checkbox").uncheck();
+  await expect.poll(settings).toEqual({ skills: ["-skills/review/SKILL.md"] });
+  await expect(skills.getByRole("checkbox")).not.toBeChecked();
+  await skills.getByRole("button", { name: "지우기" }).click();
+  await skills.getByRole("button", { name: "정말 지우기" }).click();
+  await expect(skills.getByRole("checkbox")).toHaveCount(0);
+
+  await panel.getByRole("tab", { name: "둘러보기" }).click();
+  await panel.getByRole("button", { name: /pi-nice/ }).click();
+  await expect(panel).toContainText("설명서");
+  await expect(panel).toContainText("설치할 때 실행되는 스크립트도");
+  await panel.getByRole("button", { name: "설치" }).click();
+  await expect(panel.getByRole("region", { name: "패키지" })).toContainText("npm:pi-nice");
+  expect(settings().packages).toEqual(["npm:pi-nice"]);
+  npm.close();
+});
+
 test("SSH로 다른 컴퓨터의 Pi를 쓰고, 연결이 끊겨도 빠짐없이 이어진다", async ({ page }) => {
   test.skip(process.platform === "win32");
   // The other computer is another home on this one, and this its ssh.
@@ -503,6 +593,25 @@ HOME=${far} PI_CODING_AGENT_DIR=${far}/agent exec sh -c "$last"
   await expect(page.locator(".xterm-rows")).toContainText(`at-${far}`);
   await page.getByRole("button", { name: "터미널 닫기" }).click();
   await nav(page).getByRole("button", { name: "대화 닫기" }).click();
+
+  // What this machine has of Pi's is copied there, but for its keys.
+  const [mine, theirs] = [join(home, "agent"), join(far, "agent")];
+  mkdirSync(join(mine, "skills", "review"), { recursive: true });
+  writeFileSync(join(mine, "skills", "review", "SKILL.md"), "검토");
+  writeFileSync(join(mine, "settings.json"), '{"theme":"dark"}');
+  writeFileSync(join(mine, "models.json"), '{"providers":{"own":{"baseUrl":"http://x","apiKey":"sk-secret"}}}');
+  await page.getByRole("button", { name: "Pi 관리" }).click();
+  const panel = page.getByRole("dialog", { name: "Pi 관리" });
+  await panel.getByRole("tab", { name: "복사" }).click();
+  await panel.getByLabel("방향").selectOption("여기로 가져오기");
+  await expect(panel.getByRole("checkbox")).toHaveCount(3);
+  await panel.getByRole("button", { name: "모두 고르기" }).click();
+  await panel.getByRole("button", { name: "3가지 복사" }).click();
+  await expect(panel).toContainText("모두 같습니다");
+  expect(readFileSync(join(theirs, "skills", "review", "SKILL.md"), "utf8")).toBe("검토");
+  expect(JSON.parse(readFileSync(join(theirs, "settings.json"), "utf8"))).toEqual({ theme: "dark" });
+  expect(JSON.parse(readFileSync(join(theirs, "models.json"), "utf8"))).toEqual({ providers: { own: { baseUrl: "http://x" } } });
+  await panel.getByRole("button", { name: "닫기" }).click();
   await page.getByRole("button", { name: "컴퓨터 추가와 관리" }).click();
   await page.getByRole("button", { name: "집 PC 빼기" }).click();
   await expect(nav(page)).toContainText("여기 이야기");

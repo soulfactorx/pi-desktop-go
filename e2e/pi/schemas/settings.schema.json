@@ -1,0 +1,8 @@
+{
+  "properties": {
+    "defaultProvider": { "type": "string" },
+    "defaultModel": { "type": "string" },
+    "theme": { "type": "string", "description": "Built-in or custom theme name." },
+    "retry": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "maxRetries": { "type": "number" } } }
+  }
+}

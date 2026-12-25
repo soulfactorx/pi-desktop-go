@@ -90,7 +90,7 @@ func setProjectTrust(cwd string, decision *bool) (any, error) {
 	if cwd == "" {
 		return nil, protocol.Errorf(protocol.CodeInvalidParams, "cwd가 필요합니다")
 	}
-	unlock, err := lockTrust()
+	unlock, err := lockFile(trustPath())
 	if err != nil {
 		return nil, err
 	}
@@ -145,13 +145,13 @@ func readTrust() (map[string]*bool, error) {
 	return saved, nil
 }
 
-// lockTrust takes the lock Pi takes (proper-lockfile: a folder beside the
+// lockFile takes the lock Pi takes for its files (proper-lockfile: a folder beside the
 // file, which counts as left behind after ten seconds).
-func lockTrust() (func(), error) {
-	if err := os.MkdirAll(agentDir(), 0o755); err != nil {
+func lockFile(path string) (func(), error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	lock := trustPath() + ".lock"
+	lock := path + ".lock"
 	for range 50 {
 		err := os.Mkdir(lock, 0o755)
 		if err == nil {
@@ -165,7 +165,7 @@ func lockTrust() (func(), error) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	return nil, errors.New("다른 Pi가 신뢰 설정을 쓰고 있습니다. 잠시 뒤 다시 해 보세요")
+	return nil, errors.New("다른 Pi가 이 파일을 쓰고 있습니다. 잠시 뒤 다시 해 보세요")
 }
 
 func realPath(path string) string {

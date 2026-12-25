@@ -90,6 +90,8 @@ export interface PiStatus {
   node: { path: string; version?: string; required?: string; ok: boolean; error?: string };
   /** What a terminal of the kind "install" runs, when something is missing */
   install?: string;
+  /** Where Pi keeps its own files */
+  data: { agentDir: string };
 }
 
 /** A service whose models Pi can use (internal/hostd/pi-helper.mjs). */
@@ -105,6 +107,71 @@ export interface Provider {
   ready: boolean;
   /** Where the key comes from, when it is ready */
   source?: string;
+}
+
+export interface ModelName {
+  provider: string;
+  id: string;
+  name?: string;
+}
+
+export type ResourceKind = "extensions" | "skills" | "prompts" | "themes";
+
+/** Something Pi loads (internal/hostd/pi-helper.mjs) */
+export interface Resource {
+  kind: ResourceKind;
+  /** Its file; builtin:… for what Pi brings itself */
+  path: string;
+  /** The folder it is, or its file */
+  root: string;
+  name: string;
+  description?: string;
+  enabled: boolean;
+  builtin: boolean;
+  /** The package it came with */
+  package?: string;
+}
+
+export interface ResourceList {
+  items: Resource[];
+  packages: Array<{ source: string; installed: boolean }>;
+}
+
+/** A file or a folder as a whole. The mark is alike for what is alike */
+export interface Bundle {
+  root: string;
+  exists: boolean;
+  mark: string;
+  files: Array<{ name: string; data?: string; runs?: boolean }>;
+}
+
+export interface MarketPackage {
+  name: string;
+  version: string;
+  description?: string;
+  publisher?: string;
+  updated?: string;
+  downloads?: number;
+}
+
+export interface MarketDetail {
+  name: string;
+  version: string;
+  license?: string;
+  repository?: string;
+  readme?: string;
+  /** What it says it has; undefined: it doesn't say */
+  kinds?: ResourceKind[];
+  /** Something of it runs while it is installed */
+  scripts?: boolean;
+}
+
+/** A file that is edited. The mark tells which text it was, for writing it back */
+export interface TextFile {
+  path: string;
+  exists: boolean;
+  text: string;
+  mark: string;
 }
 
 /** What a sign-in asks (Pi's AuthPrompt) */
@@ -163,8 +230,8 @@ export interface ProjectTrust {
 export interface Terminal {
   id: string;
   cwd: string;
-  /** pi is Pi's own screen; install and update do that to Pi */
-  kind: "shell" | "pi" | "install" | "update";
+  /** pi is Pi's own screen; install and update do that to Pi, package to what is added to it */
+  kind: "shell" | "pi" | "install" | "update" | "package";
   ended: boolean;
 }
 
@@ -234,6 +301,17 @@ export const piStatus = (host: string) => call<PiStatus>("PiStatus", host);
 export const piLatest = (host: string) => call<{ version: string }>("PiLatest", host);
 export const providers = (host: string) => call<Provider[]>("Providers", host);
 export const signOut = (host: string, provider: string) => call<void>("Logout", host, provider);
+export const piModels = (host: string) => call<ModelName[]>("PiModels", host);
+export const probeModels = (host: string, url: string, key?: string) => call<string[]>("ProbeModels", host, { url, key });
+export const readText = (host: string, path: string) => call<TextFile>("ReadText", host, path);
+export const writeText = (host: string, file: Pick<TextFile, "path" | "text" | "mark">) => call<TextFile>("WriteText", host, file);
+export const resources = (host: string, cwd: string) => call<ResourceList>("Resources", host, cwd);
+export const switchResource = (host: string, r: { cwd: string; kind: ResourceKind; path: string; on: boolean }) => call<void>("SwitchResource", host, r);
+export const removeResource = (host: string, path: string) => call<void>("RemoveResource", host, path);
+export const readBundle = (host: string, root: string, brief: boolean) => call<Bundle>("ReadBundle", host, { root, brief });
+export const writeBundle = (host: string, bundle: Bundle) => call<void>("WriteBundle", host, bundle);
+export const searchPackages = (query: string, from: number) => call<{ total: number; packages: MarketPackage[] }>("SearchPackages", query, from);
+export const packageDetail = (name: string) => call<MarketDetail>("PackageDetail", name);
 export const startLogin = (host: string, provider: string, type: "oauth" | "api_key") => call<{ id: string }>("StartLogin", host, provider, type);
 export const readLogin = (host: string, id: string, after: number) =>
   call<{ said: LoginLine[]; next: number; ended: boolean }>("ReadLogin", host, id, after);
@@ -261,7 +339,7 @@ export const hostOutdated = (host: string) => call<boolean>("HostOutdated", host
 export const restartHost = (host: string) => call<void>("RestartHost", host);
 
 export const terminals = (host: string) => call<Terminal[]>("Terminals", host);
-export const openTerminal = (host: string, request: { cwd: string; kind: Terminal["kind"]; cols: number; rows: number }) =>
+export const openTerminal = (host: string, request: { cwd: string; kind: Terminal["kind"]; args?: string[]; cols: number; rows: number }) =>
   call<Terminal>("OpenTerminal", host, request);
 export const readTerminal = (host: string, id: string, after: number) => call<TerminalOutput>("ReadTerminal", host, id, after);
 export const writeTerminal = (host: string, id: string, data: string) => call<void>("WriteTerminal", host, id, data);

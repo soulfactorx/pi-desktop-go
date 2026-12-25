@@ -56,3 +56,11 @@ func nameservers(file string) []string {
 	}
 	return append(list, "1.1.1.1:53", "8.8.8.8:53")
 }
+
+// Registry is where npm's packages come from, for this user.
+func Registry() string {
+	if r := os.Getenv("npm_config_registry"); r != "" {
+		return strings.TrimRight(r, "/")
+	}
+	return "https://registry.npmjs.org"
+}

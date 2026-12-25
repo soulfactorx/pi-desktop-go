@@ -236,6 +236,33 @@ func (d *daemon) handle(c *client) {
 	h(protocol.PiStatusMethod, func(json.RawMessage) (any, error) {
 		return protocol.Later(func() (any, error) { return piStatus(), nil }), nil
 	})
+	h(protocol.PiModelsMethod, func(json.RawMessage) (any, error) {
+		return protocol.Later(func() (any, error) { return askHelper("models") }), nil
+	})
+	h(protocol.ModelProbeMethod, params(func(p protocol.ModelProbe) (any, error) {
+		return protocol.Later(func() (any, error) { return probeModels(p) }), nil
+	}))
+	h(protocol.Resources, params(func(p protocol.ResourceRef) (any, error) {
+		return protocol.Later(func() (any, error) { return askHelper("resources", expandHome(p.Cwd)) }), nil
+	}))
+	h(protocol.ResourceSwitch, params(func(p protocol.ResourceRef) (any, error) {
+		state := "off"
+		if p.On {
+			state = "on"
+		}
+		return protocol.Later(func() (any, error) { return askHelper("switch", expandHome(p.Cwd), p.Kind, p.Path, state) }), nil
+	}))
+	h(protocol.ResourceRemove, params(func(p protocol.ResourceRef) (any, error) { return nil, putAway(p.Path) }))
+	h(protocol.BundleReadMethod, params(func(p protocol.BundleRead) (any, error) {
+		return protocol.Later(func() (any, error) { return readBundle(p) }), nil
+	}))
+	h(protocol.BundleWriteMethod, params(func(p protocol.Bundle) (any, error) {
+		return protocol.Later(func() (any, error) { return writeBundle(p) }), nil
+	}))
+	h(protocol.TextRead, params(func(p protocol.TextFile) (any, error) { return readText(p.Path) }))
+	h(protocol.TextWrite, params(func(p protocol.TextFile) (any, error) {
+		return protocol.Later(func() (any, error) { return writeText(p) }), nil
+	}))
 	h(protocol.PiLatestMethod, func(json.RawMessage) (any, error) { return protocol.Later(d.latest.get), nil })
 	h(protocol.SessionOpen, params(func(p protocol.OpenParams) (any, error) {
 		return protocol.Later(func() (any, error) { return d.open(c, p) }), nil

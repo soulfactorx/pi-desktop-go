@@ -5,7 +5,7 @@ import { folderName } from "./text";
 // Loaded when the first terminal opens: it is as large as the rest of the UI.
 const TerminalView = lazy(() => import("./TerminalView").then((m) => ({ default: m.TerminalView })));
 
-const NAMES: Partial<Record<Terminal["kind"], string>> = { pi: "Pi", install: "Pi 설치", update: "Pi 업데이트" };
+const NAMES: Partial<Record<Terminal["kind"], string>> = { pi: "Pi", install: "Pi 설치", update: "Pi 업데이트", package: "패키지" };
 
 /** The terminals, one at a time, under the conversation; on a phone in its place. */
 export function TerminalPanel(props: {

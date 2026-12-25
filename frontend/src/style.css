@@ -240,6 +240,25 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .choices { display: flex; flex-direction: column; gap: 6px; }
 .choices button { text-align: left; white-space: normal; padding: 9px 12px; }
 .choices small { display: block; color: var(--soft); }
+.page select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; max-width: 100%; }
+.page label:not(.check) > select { display: block; width: 100%; margin-top: 6px; }
+.page .pair > select, .page .pair > input { flex: 1; min-width: 0; }
+.page .pair > button { flex: none; }
+.setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); align-items: center; gap: 4px 16px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.setting small { display: block; color: var(--soft); overflow-wrap: anywhere; }
+.setting .problem { grid-column: 2; }
+.page summary { cursor: pointer; padding: 6px 0; }
+.model { border: 1px solid var(--line); border-radius: 7px; padding: 8px; margin: 0; min-width: 0; }
+.model details > * { margin-top: 6px; }
+.box form.page, .box form.pair { display: flex; }
+.editor textarea { flex: 1 0 200px; font-family: ui-monospace, "SF Mono", Consolas, "D2Coding", monospace; font-size: 13px; }
+.provider.check { justify-content: flex-start; }
+.provider .check { flex: 1; min-width: 0; }
+.provider .check > span, .provider.check > span { min-width: 0; overflow-wrap: anywhere; }
+.provider b { color: var(--text); }
+.package { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.package small { display: block; color: var(--soft); }
+.page section > .buttons { margin-top: 6px; }
 .access code.url { font-size: 12px; }
 
 .back { display: none; }
@@ -275,7 +294,10 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
   .tab button { min-height: 40px; }
   .column { padding: 14px; }
   .box.manage { width: 100vw; max-height: none; height: 100vh; height: 100dvh; border: 0; border-radius: 0; }
-  .manage button { min-height: 44px; }
+  .manage button, .page select, .page summary { min-height: 44px; }
+  .page select { font-size: 16px; }
+  .setting { grid-template-columns: minmax(0, 1fr); }
+  .setting .problem { grid-column: 1; }
   .manage button.link { min-height: 0; }
   .bottom { padding-top: 0; }
   .composer textarea { padding: 10px 12px; }
