@@ -188,7 +188,8 @@ jobs:
         run: |
           # The app knows the daemons by their digests: both builds made the same.
           for f in built/release/pi-desktop-host-*; do cmp "$f" "built/release-linux/$(basename "$f")"; done
-          mkdir release && cp built/release/* built/release-linux/* release/
+          # Two copies, because one cp refuses the daemons that are in both folders.
+          mkdir release && cp built/release/* release/ && cp built/release-linux/* release/
           if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
             echo "main has moved on: its own run releases it"
             exit 0
