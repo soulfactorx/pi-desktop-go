@@ -1,12 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { searchFiles } from "../bridge";
 import { message } from "../text";
+import { touch } from "../touch";
 import { APP_COMMANDS, completionAt, filePicks, fileText, findCommands, leavesText, type Completion } from "./input";
 import { MAX_PICTURES, readPicture, type Picture } from "./images";
 import type { PiCommand } from "./useInfo";
-
-/** A touch keyboard: it has no Shift+Enter, and opens over what is being read. */
-export const touch = matchMedia("(pointer: coarse)").matches;
 
 const LISTED = 50;
 

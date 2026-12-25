@@ -305,6 +305,17 @@ test("터미널은 화면을 새로 고쳐도 이어진다", async ({ page }) =>
   await expect(page.locator(".terminals")).toHaveCount(0);
 });
 
+test("작업 중인 대화는 묻고 닫는다", async ({ page }) => {
+  await openFolder(page);
+  await say(page, "세기");
+  await expect(log(page)).toContainText("n2");
+  await nav(page).getByRole("button", { name: "대화 닫기" }).click();
+  await page.getByRole("button", { name: "계속 두기" }).click();
+  await expect(log(page)).toContainText("n59");
+  await nav(page).getByRole("button", { name: "대화 닫기" }).click();
+  await expect(log(page)).toHaveCount(0);
+});
+
 test("푸시가 없는 브라우저에서는 화면이 스스로 알린다", async ({ page }) => {
   // The tests' browser shows no notices: note what it is told to show.
   await page.addInitScript(() => {
@@ -392,20 +403,41 @@ test("휴대폰에서는 목록과 대화를 하나씩 보이고, 엔터는 줄�
   await expect(log(page)).toContainText("메아리: 하나 둘");
   await page.getByRole("button", { name: "대화 목록" }).tap();
   await expect(page.getByRole("button", { name: "폴더 열기" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "대화 닫기" })).toHaveCSS("opacity", "1");
   await expect(log(page)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 
   await nav(page).getByRole("button", { name: /하나 둘/ }).tap();
   await menu(page, "이 폴더에서 터미널");
-  await page.getByLabel("터미널 입력").fill("echo b$((40+2))");
-  await page.getByRole("button", { name: "Enter", exact: true }).tap();
-  await expect(page.locator(".xterm-rows")).toContainText("b42");
-  await page.getByLabel("터미널 입력").fill("sleep 100");
-  await page.getByLabel("터미널 입력").press("Enter");
+  // Written straight into it, as a phone's keyboard does: Hangul is composed.
+  const typing = page.getByLabel("터미널 입력");
+  await expect(typing).toBeFocused();
+  const screen = page.locator(".xterm-rows");
+  const keyboard = await phone.newCDPSession(page);
+  const compose = async (...steps: string[]) => {
+    for (const text of steps) await keyboard.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+    await keyboard.send("Input.insertText", { text: steps.at(-1)! });
+  };
+  await expect(screen).toContainText(/[$#]/);
+  await compose("e", "ech", "echo");
+  await expect(screen).toHaveText(/^[^$#]*[$#] echo\s*$/); // that alone, and no line before it
+  await page.keyboard.insertText(" b$((40+2))x");
+  await page.keyboard.press("Backspace");
+  await compose("ㅎ", "하", "한");
+  await compose("ㄱ", "그", "글");
+  await page.keyboard.press("Enter");
+  await expect(screen).toContainText("b42한글");
+  await page.keyboard.insertText("q");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.insertText("sleep 100\n");
   await page.getByRole("button", { name: "^C" }).tap();
-  await page.getByLabel("터미널 입력").fill("echo c$((40+2))");
-  await page.getByLabel("터미널 입력").press("Enter");
-  await expect(page.locator(".xterm-rows")).toContainText("c42");
+  await expect(typing).toBeFocused(); // the keyboard stays
+  await page.keyboard.insertText("sleep 100\n");
+  await page.getByRole("button", { name: "Ctrl", exact: true }).tap();
+  await page.keyboard.insertText("c");
+  await page.locator(".screen").tap();
+  await page.keyboard.insertText("echo c$((40+2))\n");
+  await expect(screen).toContainText("c42");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   await page.getByRole("button", { name: "터미널 숨기기" }).tap();
   await expect(page.getByLabel("메시지", { exact: true })).toBeVisible();

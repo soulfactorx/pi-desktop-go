@@ -183,19 +183,24 @@ main .terminals { height: 42%; min-height: 160px; border-top: 1px solid var(--li
 .tab.selected { background: var(--selected); }
 .tab button { background: none; border: 0; padding: 3px 8px; }
 .terminal { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 8px 6px 12px; }
-.terminal .screen { flex: 1; min-height: 0; overflow: hidden; }
+.terminal .screen { flex: 1; min-height: 0; overflow: hidden; position: relative; }
+.terminal .output { height: 100%; }
 .terminal .xterm .xterm-viewport, .terminal .xterm .xterm-scrollable-element { background: transparent !important; }
 .keys { display: flex; gap: 4px; overflow-x: auto; padding: 6px 0; }
 .keys button { min-width: 42px; min-height: 38px; padding: 4px 8px; flex: none; }
 .keys button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-.terminal .line { display: flex; gap: 6px; }
+/* What a touch keyboard writes into. It lies over the terminal, so that a tap
+   opens the keyboard and a long press offers to paste. */
+.terminal .type { position: absolute; inset: 0; height: 100%; z-index: 3; padding: 0; border: 0; border-radius: 0; outline: none; background: transparent; color: transparent; caret-color: transparent; font-size: 16px; overflow: hidden; touch-action: none; }
+.terminal .type::selection { background: transparent; }
 .picker form { display: flex; gap: 8px; }
 .picker ul { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
 .picker li button { width: 100%; text-align: left; background: none; border-color: transparent; }
 .picker li button:hover { background: var(--raised); }
 
 .back { display: none; }
-@media (hover: none) { .entry .close { opacity: 1; } }
+/* Samsung's phones say that they can hover. */
+@media (hover: none), (pointer: coarse) { .entry .close { opacity: 1; } }
 
 /* A phone: the list or the conversation, one at a time. */
 @media (max-width: 620px) {
@@ -222,7 +227,6 @@ main .terminals { height: 42%; min-height: 160px; border-top: 1px solid var(--li
   main .terminals { height: 100%; border: 0; }
   .terminals .hide { display: none; }
   .tab button { min-height: 40px; }
-  .terminal .line button { min-height: 44px; }
   .column { padding: 14px; }
   .bottom { padding-top: 0; }
   .composer textarea { padding: 10px 12px; }

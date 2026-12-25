@@ -6,6 +6,7 @@ import { Modal } from "./dialogs";
 import { FolderPicker } from "./FolderPicker";
 import { History } from "./History";
 import * as notify from "./notify";
+import { holdKeyboard } from "./touch";
 import { TerminalPanel } from "./TerminalPanel";
 import { folderName, message } from "./text";
 
@@ -201,8 +202,12 @@ export function App() {
     });
   };
 
-  const close = (s: SessionSummary) =>
+  const [closing, setClosing] = useState<SessionSummary>();
+  const close = (s: SessionSummary, sure = false) =>
     attempt(async () => {
+      // The list can be two seconds old.
+      if (!sure && (await bridge.sessions(HOST)).some((now) => now.sessionId === s.sessionId && now.busy)) return setClosing(s);
+      setClosing(undefined);
       await bridge.closeSession(HOST, s.sessionId);
       if (selected === s.sessionId) select("");
       await refresh();
@@ -210,6 +215,7 @@ export function App() {
 
   const openTerminal = (kind: Terminal["kind"], cwd: string) =>
     attempt(async () => {
+      holdKeyboard();
       const opened = await bridge.openTerminal(HOST, { cwd, kind, cols: 80, rows: 24 });
       first.current[opened.id] = kind === "pi" ? "/login\r" : "";
       setTerminals((all) => [...all, opened]);
@@ -230,6 +236,7 @@ export function App() {
   const showTerminals = () => {
     if (terminals.length === 0) return void openTerminal("shell", current?.cwd ?? "~");
     if (!terminals.some((t) => t.id === terminal)) setTerminal(terminals.at(-1)!.id);
+    holdKeyboard();
     setPanel(true);
   };
   const hideTerminals = () => {
@@ -375,6 +382,20 @@ export function App() {
         )}
       </main>
       {picking && <FolderPicker host={HOST} onPick={(d) => void open(d)} onCancel={() => setPicking(false)} />}
+      {closing && (
+        <Modal label="작업 중인 대화를 닫을까요?" onClose={() => setClosing(undefined)}>
+          <h2>작업 중인 대화를 닫을까요?</h2>
+          <p>
+            <b>{closing.title || "새 대화"}</b>에서 하던 작업이 멈춥니다. 지금까지의 대화는 지난 대화에 남습니다.
+          </p>
+          <div className="actions">
+            <button onClick={() => setClosing(undefined)}>계속 두기</button>
+            <button className="primary" onClick={() => void close(closing, true)}>
+              멈추고 닫기
+            </button>
+          </div>
+        </Modal>
+      )}
       {question && (
         <Modal label="이 폴더를 믿을까요?" onClose={() => question.answer(undefined)}>
           <h2>이 폴더를 믿을까요?</h2>
