@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,14 +38,16 @@ test.beforeEach(async () => {
 });
 
 test.afterEach(async () => {
-  await fetch(`http://127.0.0.1:${port}/api/call/Sessions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: '["local"]' })
-    .then((r) => r.json())
-    .then((list: Array<{ sessionId: string }>) =>
+  await sessions()
+    .then((list) =>
       Promise.all(list.map((s) => fetch(`http://127.0.0.1:${port}/api/call/CloseSession`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(["local", s.sessionId]) }))),
     );
   await stop();
   rmSync(home, { recursive: true, force: true, maxRetries: 5 });
 });
+
+const sessions = (): Promise<Array<{ sessionId: string }>> =>
+  fetch(`http://127.0.0.1:${port}/api/call/Sessions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: '["local"]' }).then((r) => r.json());
 
 const log = (page: Page) => page.getByRole("log");
 const url = () => `http://127.0.0.1:${port}/`;
@@ -303,7 +305,7 @@ test("터미널은 화면을 새로 고쳐도 이어진다", async ({ page }) =>
   await expect(page.locator(".terminals")).toHaveCount(0);
 });
 
-test("화면을 보지 않을 때 끝나면 알린다", async ({ page }) => {
+test("푸시가 없는 브라우저에서는 화면이 스스로 알린다", async ({ page }) => {
   // The tests' browser shows no notices: note what it is told to show.
   await page.addInitScript(() => {
     Object.defineProperty(Notification, "permission", { get: () => "granted" });
@@ -316,6 +318,48 @@ test("화면을 보지 않을 때 끝나면 알린다", async ({ page }) => {
   await expect(log(page)).toContainText("n2");
   await page.evaluate(() => Object.defineProperty(document, "hidden", { get: () => true }));
   await expect.poll(() => page.evaluate(() => (window as unknown as { shown: string[] }).shown)).toEqual(["세기: 작업을 마쳤습니다"]);
+});
+
+test("알림을 켜면 서버가 푸시로 보내고, 누르면 그 대화가 열린다", async ({ page, context }) => {
+  // The tests' browser allows no notices and has no push service: a
+  // subscription as one would give it.
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", { get: () => "granted" });
+    PushManager.prototype.subscribe = async (o) => {
+      const key = o!.applicationServerKey as Uint8Array;
+      const keys = { auth: "MDEyMzQ1Njc4OWFiY2RlZg", p256dh: btoa(String.fromCharCode(...key)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_") };
+      return { toJSON: () => ({ endpoint: "https://127.0.0.1:1/x", expirationTime: null, keys }) } as unknown as PushSubscription;
+    };
+  });
+  const registered = context.waitForEvent("serviceworker");
+  await openFolder(page);
+  await say(page, "첫째");
+  await expect(log(page)).toContainText("메아리: 첫째");
+  await expect(() => expect(JSON.parse(readFileSync(join(home, "push.json"), "utf8")).subscriptions).toHaveLength(1)).toPass({ timeout: 5000 });
+  await page.getByRole("button", { name: "알림 시험" }).click();
+  await expect(page.getByRole("alert")).toContainText("127.0.0.1:1"); // it was sent there, where nobody is
+  const first = (await sessions())[0]!.sessionId;
+
+  const worker = await registered;
+  await worker.evaluate(() => {
+    const me = globalThis as unknown as { shown: string[]; registration: ServiceWorkerRegistration };
+    me.shown = [];
+    me.registration.showNotification = async (title, options) => void me.shown.push(`${title}: ${options?.body}`);
+  });
+  const cdp = await context.newCDPSession(page);
+  const versions = new Promise<string>((found) => cdp.on("ServiceWorker.workerRegistrationUpdated", (e) => e.registrations[0] && found(e.registrations[0].registrationId)));
+  await cdp.send("ServiceWorker.enable");
+  const data = JSON.stringify({ title: "첫째", text: "작업을 마쳤습니다", session: first });
+  await cdp.send("ServiceWorker.deliverPushMessage", { origin: url().slice(0, -1), registrationId: await versions, data });
+  await expect.poll(() => worker.evaluate(() => (globalThis as unknown as { shown: string[] }).shown)).toEqual(["첫째: 작업을 마쳤습니다"]);
+
+  // Pressed while another conversation is shown.
+  await openFolder(page);
+  await expect(log(page)).not.toContainText("메아리: 첫째");
+  await worker.evaluate((session) => {
+    dispatchEvent(Object.assign(new Event("notificationclick"), { notification: { data: session, close() {} }, waitUntil: (p: Promise<unknown>) => void p.catch(() => {}) }));
+  }, first);
+  await expect(log(page)).toContainText("메아리: 첫째");
 });
 
 test("휴대폰에서는 목록과 대화를 하나씩 보이고, 엔터는 줄을 바꾼다", async ({ browser }) => {

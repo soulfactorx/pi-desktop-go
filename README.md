@@ -39,7 +39,7 @@ pi-desktop-server
 
 처음에는 폴더를 열고 대화 메뉴의 "Pi 로그인"에서 모델에 로그인합니다.
 
-작업이 끝났다는 알림은 [Termux:API 앱](https://github.com/termux/termux-api#installation)과 `pkg install termux-api`가 있으면 안드로이드 알림으로, 없으면 브라우저 알림으로 옵니다. 브라우저 알림은 안드로이드가 탭을 재우면 오지 않습니다.
+작업이 끝나거나 Pi가 물으면 휴대폰 알림이 옵니다. 화면 목록 아래의 "작업이 끝나면 알림 받기"를 한 번 누르면 켜집니다. 브라우저의 푸시 서비스(Chrome은 구글)를 거치므로 탭을 닫아도 오지만, 서버가 켜져 있고 인터넷에 붙어 있어야 합니다. 내용은 암호화해 보냅니다. [Termux:API 앱](https://github.com/termux/termux-api#installation)과 `pkg install termux-api`가 있으면 인터넷 없이 Termux의 알림으로 옵니다. 없어도 됩니다.
 
 브라우저가 열리지 않으면 화면에 나온 주소를 여세요. 주소에 붙은 열쇠가 있어야 들어갈 수 있습니다. 휴대폰의 다른 앱도 `127.0.0.1`에 닿을 수 있기 때문입니다.
 

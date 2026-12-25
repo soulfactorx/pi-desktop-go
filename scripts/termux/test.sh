@@ -30,7 +30,7 @@ start() {
 	done
 }
 call() { curl -s -b "$HOME/app/jar" -H 'Content-Type: application/json' -d "$2" "$at/api/call/$1"; }
-must() { case "$2" in *"$3"*) echo "ok: $1" ;; *) echo "FAILED: $1: $2"; cat "$HOME"/.pi-desktop-go/pi/run/agentd.log || true; exit 1 ;; esac }
+must() { if echo "$2" | grep -q -- "$3"; then echo "ok: $1"; else echo "FAILED: $1: $2"; cat "$HOME"/.pi-desktop-go/pi/run/agentd.log || true; exit 1; fi; }
 
 start
 must "a stranger is turned away" "$(curl -s -o /dev/null -w '%{http_code}' $at/)" 401
@@ -75,6 +75,12 @@ sleep 1
 call WriteTerminal "[\"local\",\"$screen\",\"/login\\r\"]" >/dev/null
 must "Pi's own screen signs in" "$(read_all "$screen" 'authentication')" 'authentication'
 call CloseTerminal "[\"local\",\"$screen\"]" >/dev/null
+
+# Google's push service is reached (its name found, its certificate known),
+# and tells that there is no such browser.
+key=$(call PushKey '[]' | tr -d '"\n')
+must "a browser subscribes to notices" "$(call PushSubscribe "[{\"endpoint\":\"https://fcm.googleapis.com/fcm/send/none\",\"keys\":{\"auth\":\"MDEyMzQ1Njc4OWFiY2RlZg\",\"p256dh\":\"$key\"}}]")" null
+must "the push service is reached" "$(call TestNotice '[]')" '그만두었습니다\|거절했습니다'
 
 kill $server
 wait $server || true

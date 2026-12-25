@@ -7,6 +7,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log"
@@ -23,6 +24,7 @@ func main() {
 	flag.Parse()
 	a := app.New()
 	defer app.Stop(a)
+	go app.Push(context.Background(), a)
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
 	log.Printf("Pi Desktop dev server on http://%s", addr)
 	log.Fatal(http.ListenAndServe(addr, webserver.Handler(a, os.DirFS(*dist))))

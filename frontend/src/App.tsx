@@ -48,7 +48,7 @@ export function App() {
   const refresh = useCallback(async () => {
     try {
       const now = await bridge.sessions(HOST);
-      if (document.hidden && notify.isAllowed()) void notify.show(notify.whatIsNew(last.current, now));
+      if (document.hidden && notify.showsItself()) void notify.show(notify.whatIsNew(last.current, now));
       last.current = now;
       setList(now);
       setProblem("");
@@ -61,7 +61,7 @@ export function App() {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     const loop = async () => {
-      if (!document.hidden || notify.isAllowed()) await refresh();
+      if (!document.hidden || notify.showsItself()) await refresh();
       if (!stopped) timer = setTimeout(loop, 2000);
     };
     void loop();
@@ -96,13 +96,17 @@ export function App() {
     setSelected(id);
   }, []);
 
-  const [canNotify, setCanNotify] = useState(false);
-  useEffect(() => void notify.canAsk().then(setCanNotify), []);
+  const [notices, setNotices] = useState<notify.State>("none");
+  const [tested, setTested] = useState("");
+  useEffect(() => void notify.setUp().then(setNotices), []);
   useEffect(() => notify.onChosen(select), [select]);
   const allowNotices = () =>
     attempt(async () => {
-      setCanNotify(false);
-      if (!(await notify.allow())) throw new Error("브라우저가 알림을 막았습니다. 주소창의 사이트 설정에서 알림을 허용하면 켜집니다");
+      setTested("");
+      const now = await notify.allow();
+      setNotices(now);
+      if (now === "blocked") throw new Error("브라우저가 알림을 막고 있습니다. 주소창 왼쪽의 사이트 설정에서, 휴대폰이면 설정의 Chrome 알림에서도 허용한 뒤 다시 누르세요");
+      if (now === "on") setTested(await notify.test());
     });
 
   /** Asks what to do with a project's own extensions and settings, when nothing was decided yet. */
@@ -248,10 +252,15 @@ export function App() {
           {list?.length === 0 && <p className="hint">폴더를 열면 대화가 시작됩니다.</p>}
           <History list={history.filter((s) => !openFiles.has(s.path))} disabled={!!opening} onOpen={(s) => void open(s.cwd, s.path)} />
         </nav>
-        {canNotify && (
+        {notices !== "none" && (
           <button className="ghost" onClick={() => void allowNotices()}>
-            작업이 끝나면 알림 받기
+            {notices === "on" ? "알림 시험" : "작업이 끝나면 알림 받기"}
           </button>
+        )}
+        {tested && (
+          <p className="hint" role="status">
+            {tested}
+          </p>
         )}
         {status?.pi && <footer title={status.pi.cliPath}>Pi {status.pi.version}</footer>}
       </aside>

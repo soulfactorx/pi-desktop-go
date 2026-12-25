@@ -140,6 +140,10 @@ export const answer = (host: string, session: string, reply: Record<string, unkn
 export const listDir = (host: string, path: string) => call<ListDirResult>("ListDir", host, path);
 
 export const notifies = () => call<boolean>("Notifies");
+export const hidden = () => call<void>("Hidden");
+export const pushKey = () => call<string>("PushKey");
+export const pushSubscribe = (subscription: PushSubscriptionJSON) => call<void>("PushSubscribe", subscription);
+export const testNotice = () => call<void>("TestNotice");
 export const history = (host: string) => call<StoredSession[]>("History", host);
 export const searchFiles = (host: string, cwd: string, query: string) => call<{ files: string[]; truncated: boolean }>("SearchFiles", host, cwd, query);
 export const trust = (host: string, cwd: string) => call<ProjectTrust>("Trust", host, cwd);

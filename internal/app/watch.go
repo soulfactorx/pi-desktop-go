@@ -2,16 +2,19 @@ package app
 
 import (
 	"context"
+	"errors"
+	"log"
 	"time"
 
 	"github.com/soulfactorx/pi-desktop-go/internal/protocol"
+	"github.com/soulfactorx/pi-desktop-go/internal/push"
 )
 
 // Notice is something to call the user back for.
 type Notice struct {
-	Session string
 	Title   string
 	Text    string
+	Session string
 }
 
 const watchEvery = 2 * time.Second
@@ -73,8 +76,48 @@ func compare(before map[string]protocol.SessionSummary, list []protocol.SessionS
 // don't ask for the sessions (App.tsx).
 func Looking(a *App) bool { return time.Since(time.UnixMilli(a.asked.Load())) < 3*watchEvery }
 
-// SetNotifies says that this program shows the notices, so that pages don't.
-func SetNotifies(a *App) { a.notifies.Store(true) }
+// SetNotifies says that this program shows the notices, with show, so that
+// no browser has to.
+func SetNotifies(a *App, show func(Notice) error) { a.show.Store(&show) }
 
 // Notifies tells a page whether notices are shown without it.
-func (a *App) Notifies() bool { return a.notifies.Load() }
+func (a *App) Notifies() bool { return a.show.Load() != nil }
+
+// Push sends the notices to the browsers that asked for them, until ctx ends.
+func Push(ctx context.Context, a *App) {
+	Watch(ctx, a, func() bool { return Looking(a) }, func(n Notice) {
+		go func() {
+			if _, err := a.push.Send(ctx, push.Message(n)); err != nil {
+				log.Print("push: ", err)
+			}
+		}()
+	})
+}
+
+// Hidden is told by a page that is no longer seen: from now on, not only in
+// a while, notices are wanted.
+func (a *App) Hidden() { a.asked.Store(0) }
+
+// PushKey is the key a browser subscribes to notices with.
+func (a *App) PushKey() (string, error) { return a.push.Key() }
+
+// PushSubscribe has the notices sent to a browser.
+func (a *App) PushSubscribe(s push.Subscription) error { return a.push.Subscribe(s) }
+
+// TestNotice shows a notice the way the others come.
+func (a *App) TestNotice() error {
+	n := Notice{Title: "Pi Desktop", Text: "알림이 잘 옵니다"}
+	if show := a.show.Load(); show != nil {
+		return (*show)(n)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), quick)
+	defer cancel()
+	sent, err := a.push.Send(ctx, push.Message(n))
+	if sent > 0 {
+		return nil
+	}
+	if err == nil {
+		err = errors.New("알림을 받기로 한 브라우저가 없습니다")
+	}
+	return err
+}

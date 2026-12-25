@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"sync/atomic"
 	"time"
 
@@ -16,18 +17,20 @@ import (
 	"github.com/soulfactorx/pi-desktop-go/internal/hostd"
 	"github.com/soulfactorx/pi-desktop-go/internal/hosts"
 	"github.com/soulfactorx/pi-desktop-go/internal/protocol"
+	"github.com/soulfactorx/pi-desktop-go/internal/push"
 )
 
 // App holds the hosts. Every exported method is callable from a page: what
 // isn't for pages is a function of this package.
 type App struct {
-	local    *hosts.Host
-	asked    atomic.Int64 // when a page last asked for the sessions, see Looking
-	notifies atomic.Bool
+	local *hosts.Host
+	asked atomic.Int64 // when a page last asked for the sessions, see Looking
+	push  *push.Center
+	show  atomic.Pointer[func(Notice) error] // set where notices are shown without a browser
 }
 
 func New() *App {
-	return &App{local: hosts.New(func() (*exec.Cmd, string, error) {
+	return &App{push: push.New(filepath.Join(hostd.Home(), "push.json")), local: hosts.New(func() (*exec.Cmd, string, error) {
 		path, build, err := hostbin.Path()
 		if err != nil {
 			return nil, "", err
