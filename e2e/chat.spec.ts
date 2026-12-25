@@ -276,15 +276,19 @@ test("터미널은 화면을 새로 고쳐도 이어진다", async ({ page }) =>
   await expect(page.locator(".terminals")).toHaveCount(0);
 });
 
-test("화면을 보지 않을 때 끝나면 알린다", async ({ page, context }) => {
-  await context.grantPermissions(["notifications"], { origin: url() });
+test("화면을 보지 않을 때 끝나면 알린다", async ({ page }) => {
+  // The tests' browser shows no notices: note what it is told to show.
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", { get: () => "granted" });
+    const shown: string[] = [];
+    Object.assign(window, { shown });
+    ServiceWorkerRegistration.prototype.showNotification = async (title, options) => void shown.push(`${title}: ${options?.body}`);
+  });
   await openFolder(page);
   await say(page, "세기");
   await expect(log(page)).toContainText("n2");
-  // The tests' browser has no hidden pages: say that this one is.
   await page.evaluate(() => Object.defineProperty(document, "hidden", { get: () => true }));
-  const shown = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => `${n.title}: ${n.body}`));
-  await expect.poll(shown).toEqual(["세기: 작업을 마쳤습니다"]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { shown: string[] }).shown)).toEqual(["세기: 작업을 마쳤습니다"]);
 });
 
 test("휴대폰에서는 목록과 대화를 하나씩 보이고, 엔터는 줄을 바꾼다", async ({ browser }) => {
