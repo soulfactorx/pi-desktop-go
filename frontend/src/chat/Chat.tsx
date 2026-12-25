@@ -3,6 +3,7 @@ import * as bridge from "../bridge";
 import type { Dialog, SessionSummary } from "../bridge";
 import { AskText, Menu } from "../dialogs";
 import { folderName, message } from "../text";
+import { approvalOf, optionOf } from "./approval";
 import { formatTokens, type AssistantBlock, type ChatItem } from "./chat-state";
 import { Composer } from "./Composer";
 import { parse } from "./input";
@@ -281,6 +282,27 @@ export function Chat(props: {
 function Question(props: { dialog: Dialog; disabled: boolean; onAnswer: (reply: Record<string, unknown>) => void }) {
   const { dialog, onAnswer, disabled } = props;
   const [value, setValue] = useState(dialog.prefill ?? "");
+  const approval = dialog.method === "select" && approvalOf(dialog.title ?? "");
+  if (approval)
+    return (
+      <div className="banner question" role="group" aria-label="승인 요청">
+        <div>
+          <strong>{approval.summary}</strong> <span className="hint">{approval.tool}</span>
+          <pre>{approval.target}</pre>
+        </div>
+        <div className="actions">
+          {[...(dialog.options ?? [])].reverse().map((o, i, all) => {
+            const { label, pattern } = optionOf(o);
+            return (
+              <button key={o} className={i === all.length - 1 ? "primary" : ""} disabled={disabled} onClick={() => onAnswer({ value: o })}>
+                {label}
+                {pattern && <small>{pattern}</small>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
   const writes = dialog.method === "input" || dialog.method === "editor";
   return (
     <div className="banner question" role="group" aria-label={dialog.title || "질문"}>

@@ -19,6 +19,7 @@ import (
 // need one; without it they are skipped.
 const fakePi = `
 let n = 0;
+if (process.env.PI_DESKTOP_AGENT_SCHEDULER) require("fs").writeFileSync("started", process.argv.join("\n"));
 const out = (r) => process.stdout.write(JSON.stringify(r) + "\n");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const messages = [];

@@ -216,6 +216,25 @@ test("모델 목록이 늦게 와도, 그 전에 누른 Enter가 모델을 고�
   await expect(picked).toContainText("모델 둘");
 });
 
+test("Agent 작업 공간의 대화는 따로 있고, 실행하기 전에 묻는다", async ({ page }) => {
+  await openFolder(page);
+  await say(page, "하나");
+  await expect(nav(page).getByRole("button", { name: /하나/ })).toBeVisible();
+  await page.getByRole("radio", { name: "Agent" }).click();
+  await expect(nav(page).getByRole("button", { name: /하나/ })).toHaveCount(0);
+  await openFolder(page);
+  await say(page, "승인");
+  const asked = page.getByRole("group", { name: "승인 요청" });
+  await expect(asked).toContainText("npm test");
+  await asked.getByRole("button", { name: "항상 허용" }).click();
+  await expect(log(page)).toContainText("답: 항상 허용: npm test*, agent");
+  await page.getByRole("radio", { name: "Pi", exact: true }).click();
+  await expect(log(page)).toContainText("메아리: 하나");
+  await page.reload();
+  await page.getByRole("radio", { name: "Agent" }).click();
+  await expect(log(page)).toContainText("답: 항상 허용");
+});
+
 test("앞의 질문부터 다시 하고, 새 대화로 나눈다", async ({ page, context }) => {
   await openFolder(page);
   for (const text of ["하나", "둘"]) {

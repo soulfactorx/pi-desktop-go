@@ -35,3 +35,16 @@ func TestCompare(t *testing.T) {
 		}
 	}
 }
+
+func TestNewTasks(t *testing.T) {
+	a, b := protocol.AgentTask{ID: "a", Title: "정리", Status: "waiting"}, protocol.AgentTask{ID: "b", Title: "보고", Status: "failed"}
+	if n := newTasks(nil, []protocol.AgentTask{a}); len(n) != 0 {
+		t.Errorf("told of what was there before: %v", n)
+	}
+	done := a
+	done.Status = "done"
+	n := newTasks([]protocol.AgentTask{a}, []protocol.AgentTask{done, b})
+	if len(n) != 2 || n[0].Text != "예약한 일을 마쳤습니다" || n[1].Title != "보고" {
+		t.Errorf("%v", n)
+	}
+}

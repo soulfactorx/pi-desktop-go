@@ -40,6 +40,7 @@ var switching = []string{"fork", "clone", "switch_session", "new_session"}
 type session struct {
 	id      string
 	cwd     string
+	space   string
 	piVer   string
 	started time.Time
 	pi      *piProcess
@@ -67,8 +68,8 @@ func journalMax() int {
 	return journalSize
 }
 
-func newSession(cwd string, writer *client) *session {
-	return &session{id: random(8), cwd: cwd, writer: writer, journal: journal{max: journalMax()},
+func newSession(p protocol.OpenParams, writer *client) *session {
+	return &session{id: random(8), cwd: p.Cwd, space: p.Space, writer: writer, journal: journal{max: journalMax()},
 		apps: map[*client]bool{}, dialogs: map[string]*time.Timer{}}
 }
 
@@ -472,7 +473,7 @@ func (s *session) summary() protocol.SessionSummary {
 
 func (s *session) summaryLocked() protocol.SessionSummary {
 	v := protocol.SessionSummary{SessionID: s.id, Cwd: s.cwd, State: "running", LastSeq: s.journal.seq, SessionFile: s.file,
-		PiVersion: s.piVer, StartedAt: s.started.UnixMilli(), PendingUI: len(s.order), Busy: s.busy, Title: s.name}
+		PiVersion: s.piVer, StartedAt: s.started.UnixMilli(), PendingUI: len(s.order), Busy: s.busy, Title: s.name, Space: s.space}
 	if v.Title == "" {
 		v.Title = s.first
 	}

@@ -156,7 +156,8 @@ export function applyEvent(state: ChatState, seq: number, raw: unknown): ChatSta
       if (message?.role === "assistant") {
         return { ...next, items: [...next.items, { kind: "assistant", key: `a${seq}`, blocks: [], done: false }] };
       }
-      return next;
+      const said = message && customNotice(message);
+      return said ? withNotice(next, `n${seq}`, "info", said.text, said.detail) : next;
     }
 
     case "message_update":
@@ -352,6 +353,15 @@ function withNotice(state: ChatState, key: string, level: "info" | "error", text
   return { ...state, items: [...state.items, { kind: "notice", key, level, text, ...(detail ? { detail } : {}) }] };
 }
 
+/** What an extension put into the conversation for the user to see, too. */
+function customNotice(message: AnyEvent): { text: string; detail?: string } | undefined {
+  if (message.role !== "custom" || message.display !== true) return undefined;
+  const all = contentText(message.content).trim();
+  const [text = "", ...rest] = all.split("\n");
+  const detail = rest.join("\n").trim();
+  return text ? { text, ...(detail ? { detail } : {}) } : undefined;
+}
+
 function summaryText(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
@@ -441,8 +451,12 @@ export function snapshotState(messages: unknown[], lastSeq: number, running: boo
         items.push({ kind: "notice", key, level: "info", text: "떠난 분기의 요약", ...(detail ? { detail } : {}) });
         break;
       }
+      case "custom": {
+        const said = customNotice(message);
+        if (said) items.push({ kind: "notice", key, level: "info", ...said });
+        break;
+      }
       default:
-        // Others (custom) are not shown.
         break;
     }
   });

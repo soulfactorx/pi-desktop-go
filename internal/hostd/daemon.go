@@ -46,6 +46,7 @@ type daemon struct {
 	terminals terminals
 	logins    logins
 	latest    latest
+	scheduler scheduler
 
 	// Locked before a session's own lock, never after it.
 	mu       sync.Mutex
@@ -71,6 +72,7 @@ func RunDaemon() error {
 	defer l.Close()
 	d := &daemon{token: random(32), build: Build(), started: time.Now(), idle: idleShutdown, stop: make(chan string, 1),
 		clients: map[*client]bool{}, sessions: map[string]*session{}}
+	d.scheduler.wake = make(chan struct{}, 1)
 	d.terminals.ended = d.checkIdle
 	if ms, err := strconv.Atoi(os.Getenv("PI_DESKTOP_IDLE_SHUTDOWN_MS")); err == nil && ms > 0 {
 		d.idle = time.Duration(ms) * time.Millisecond
@@ -102,7 +104,15 @@ func RunDaemon() error {
 		}
 	}()
 
+	done, tended := make(chan struct{}), make(chan struct{})
+	go func() {
+		d.tend(done)
+		close(tended)
+	}()
+
 	why := <-d.stop
+	close(done)
+	<-tended
 	d.logf("데몬 종료: %s", why)
 	l.Close()
 	d.mu.Lock()
@@ -118,6 +128,7 @@ func RunDaemon() error {
 	var wg sync.WaitGroup
 	wg.Go(d.terminals.stop)
 	wg.Go(d.logins.stop)
+	wg.Go(d.scheduler.stop)
 	for _, s := range sessions {
 		wg.Go(s.pi.stop)
 	}
@@ -198,7 +209,7 @@ func (d *daemon) checkIdle() {
 }
 
 func (d *daemon) isIdle() bool {
-	if len(d.clients) > 0 || d.terminals.count() > 0 {
+	if len(d.clients) > 0 || d.terminals.count() > 0 || d.scheduler.running() {
 		return false
 	}
 	for _, s := range d.sessions {
@@ -236,6 +247,17 @@ func (d *daemon) handle(c *client) {
 	h(protocol.PiStatusMethod, func(json.RawMessage) (any, error) {
 		return protocol.Later(func() (any, error) { return piStatus(), nil }), nil
 	})
+	h(protocol.AgentCallMethod, params(func(p protocol.AgentCall) (any, error) {
+		return protocol.Later(func() (any, error) {
+			answer, err := callAgent(p)
+			d.scheduler.look() // it may be about what is planned
+			return answer, err
+		}), nil
+	}))
+	h(protocol.AgentImportMethod, params(func(p protocol.AgentImport) (any, error) {
+		return protocol.Later(func() (any, error) { return importAgent(p.Look) }), nil
+	}))
+	h(protocol.AgentTasksMethod, func(json.RawMessage) (any, error) { return d.scheduler.tasks(), nil })
 	h(protocol.PiModelsMethod, func(json.RawMessage) (any, error) {
 		return protocol.Later(func() (any, error) { return askHelper("models") }), nil
 	})
@@ -345,6 +367,9 @@ func (d *daemon) handle(c *client) {
 		return protocol.Later(func() (any, error) { return d.search.find(p) }), nil
 	}))
 	h(protocol.SessionHistory, params(func(p protocol.HistoryParams) (any, error) {
+		if p.Space == agentSpace {
+			p.SessionDir = filepath.Join(agentHome(), "sessions")
+		}
 		return protocol.Later(func() (any, error) { return d.history.list(p), nil }), nil
 	}))
 	h(protocol.TrustGet, params(func(p protocol.TrustSetParams) (any, error) { return projectTrust(p.Cwd) }))
@@ -428,7 +453,10 @@ func (d *daemon) open(c *client, p protocol.OpenParams) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := newSession(p.Cwd, c)
+	if p, err = inSpace(p); err != nil {
+		return nil, err
+	}
+	s := newSession(p, c)
 	if err := s.start(p, pi, node); err != nil {
 		return nil, err
 	}

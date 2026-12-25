@@ -80,6 +80,13 @@ describe("applyEvent", () => {
     });
   });
 
+  it("확장이 보이라고 넣은 말을 알림으로 보인다", () => {
+    const said = { role: "custom", customType: "agent-task", content: "[작업 알림] 끝남\n\n결과", display: true };
+    const want = [expect.objectContaining({ kind: "notice", text: "[작업 알림] 끝남", detail: "결과" })];
+    expect(run([{ type: "message_start", message: said }, { type: "message_end", message: said }]).items).toEqual(want);
+    expect(snapshotState([said, { ...said, display: false }], 1, false).items).toEqual(want);
+  });
+
   it("툴 실행 시작·진행·종료를 하나의 카드로 묶는다", () => {
     const state = run([
       { type: "tool_execution_start", toolCallId: "c1", toolName: "bash", args: { command: "ls" } },
