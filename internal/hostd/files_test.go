@@ -205,3 +205,16 @@ func TestTerminalCloses(t *testing.T) {
 	}
 	t.Fatal("it goes on")
 }
+
+func TestTerminalLocale(t *testing.T) {
+	for _, c := range []struct{ goos, has, want string }{
+		{"linux", "A=b", "LC_CTYPE=C.UTF-8"},
+		{"darwin", "LANG=", "LC_CTYPE=UTF-8"},
+		{"linux", "LANG=ko_KR.UTF-8", "LANG=ko_KR.UTF-8"},
+		{"windows", "A=b", "A=b"},
+	} {
+		if got := withLocale([]string{c.has}, c.goos); got[len(got)-1] != c.want {
+			t.Errorf("%s with %s: %v", c.goos, c.has, got)
+		}
+	}
+}

@@ -70,7 +70,7 @@ func startTerminal(p protocol.TerminalOpen, ended func()) (*terminal, error) {
 	_ = t.Resize(size(p.Cols, 80), size(p.Rows, 24))
 	cmd := t.Command(name, args...)
 	cmd.Dir = p.Cwd
-	cmd.Env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor")
+	cmd.Env = append(withLocale(env, runtime.GOOS), "TERM=xterm-256color", "COLORTERM=truecolor")
 	if err := cmd.Start(); err != nil {
 		t.Close()
 		return nil, errors.New("터미널을 시작하지 못했습니다: " + err.Error())
@@ -82,6 +82,22 @@ func startTerminal(p protocol.TerminalOpen, ended func()) (*terminal, error) {
 		ended()
 	}()
 	return v, nil
+}
+
+// withLocale names UTF-8 where no locale is set, as for an app started from
+// macOS's Finder: a shell would take Hangul for keys pressed with Meta, and
+// drop it when it is typed slowly.
+func withLocale(env []string, goos string) []string {
+	if goos == "windows" || slices.ContainsFunc(env, func(v string) bool {
+		name, value, _ := strings.Cut(v, "=")
+		return value != "" && (name == "LANG" || name == "LC_ALL" || name == "LC_CTYPE")
+	}) {
+		return env
+	}
+	if goos == "darwin" {
+		return append(env, "LC_CTYPE=UTF-8") // as its own Terminal does
+	}
+	return append(env, "LC_CTYPE=C.UTF-8")
 }
 
 func size(n, other int) int {
