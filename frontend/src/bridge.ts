@@ -57,6 +57,43 @@ export interface ListDirResult {
   truncated: boolean;
 }
 
+/** A conversation Pi has saved. */
+export interface StoredSession {
+  path: string;
+  id: string;
+  cwd: string;
+  name?: string;
+  parentSessionPath?: string;
+  created: number;
+  modified: number;
+  messageCount: number;
+  firstMessage: string;
+  cwdMissing?: boolean;
+}
+
+export interface ProjectTrust {
+  cwd: string;
+  required: boolean;
+  effective: "trusted" | "untrusted" | "ask";
+}
+
+export interface Terminal {
+  id: string;
+  cwd: string;
+  /** pi is Pi's own screen */
+  kind: "shell" | "pi";
+  ended: boolean;
+}
+
+export interface TerminalOutput {
+  /** base64 */
+  data: string | null;
+  next: number;
+  cut: boolean;
+  ended: boolean;
+  exitCode: number;
+}
+
 /** A question of one of Pi's extensions (Pi's extension_ui_request). */
 export interface Dialog {
   id: string;
@@ -101,6 +138,22 @@ export const claimWriter = (host: string, session: string) => call<void>("ClaimW
 export const answer = (host: string, session: string, reply: Record<string, unknown>) =>
   call<void>("Answer", host, session, reply);
 export const listDir = (host: string, path: string) => call<ListDirResult>("ListDir", host, path);
+
+export const notifies = () => call<boolean>("Notifies");
+export const history = (host: string) => call<StoredSession[]>("History", host);
+export const searchFiles = (host: string, cwd: string, query: string) => call<{ files: string[]; truncated: boolean }>("SearchFiles", host, cwd, query);
+export const trust = (host: string, cwd: string) => call<ProjectTrust>("Trust", host, cwd);
+export const setTrust = (host: string, cwd: string, trusted: boolean) => call<ProjectTrust>("SetTrust", host, cwd, trusted);
+export const hostOutdated = (host: string) => call<boolean>("HostOutdated", host);
+export const restartHost = (host: string) => call<void>("RestartHost", host);
+
+export const terminals = (host: string) => call<Terminal[]>("Terminals", host);
+export const openTerminal = (host: string, request: { cwd: string; kind: Terminal["kind"]; cols: number; rows: number }) =>
+  call<Terminal>("OpenTerminal", host, request);
+export const readTerminal = (host: string, id: string, after: number) => call<TerminalOutput>("ReadTerminal", host, id, after);
+export const writeTerminal = (host: string, id: string, data: string) => call<void>("WriteTerminal", host, id, data);
+export const resizeTerminal = (host: string, id: string, cols: number, rows: number) => call<void>("ResizeTerminal", host, id, cols, rows);
+export const closeTerminal = (host: string, id: string) => call<void>("CloseTerminal", host, id);
 
 /** Gives Pi a command; a refusal of Pi's is an error like any other. */
 export async function send(host: string, session: string, command: { type: string } & Record<string, unknown>): Promise<unknown> {

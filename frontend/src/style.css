@@ -52,6 +52,8 @@ input, textarea { font: inherit; color: inherit; background: var(--bg); border: 
 .sidebar header { display: flex; justify-content: space-between; align-items: center; padding-left: 6px; }
 .sidebar nav { flex: 1; overflow-y: auto; }
 .sidebar .hint { padding: 0 6px; }
+.sidebar h2 { font-size: 12px; font-weight: 600; color: var(--soft); margin: 14px 6px 4px; }
+.sidebar input { margin: 2px 0 6px; padding: 4px 8px; }
 .sidebar footer { color: var(--soft); font-size: 12px; padding-left: 6px; }
 .entry { display: flex; align-items: center; border-radius: 7px; }
 .entry:hover { background: var(--raised); }
@@ -78,9 +80,11 @@ main > .banner { margin: 10px 16px 0; }
 .actions button { white-space: normal; }
 
 .chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.chat > header { display: flex; align-items: baseline; gap: 10px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
+.chat > header { display: flex; align-items: center; gap: 10px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
 .chat > header .path { color: var(--soft); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.working { color: var(--busy); margin-left: auto; white-space: nowrap; }
+.chat > header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat > header .path { flex: 1; }
+.working { color: var(--busy); white-space: nowrap; }
 .items { flex: 1; overflow-y: auto; }
 .column { width: 100%; max-width: 820px; margin: 0 auto; padding: 16px 20px; }
 .items .column > * { margin: 0 0 14px; }
@@ -107,9 +111,25 @@ summary { cursor: pointer; }
 .tool pre { border-top: 1px solid var(--line); padding: 8px 12px; max-height: 320px; overflow: auto; }
 .diff .added { color: var(--good); }
 .diff .removed { color: var(--bad); }
-.composer { display: flex; align-items: flex-end; gap: 8px; }
+.composer { position: relative; border-radius: 10px; }
+.composer.over { outline: 2px dashed var(--accent); outline-offset: 4px; }
+.composer .line { display: flex; align-items: flex-end; gap: 8px; }
 .composer textarea { max-height: 240px; padding: 8px 12px; border-radius: 10px; }
-.composer button { padding: 8px 14px; }
+.composer .line button { padding: 8px 14px; }
+.composer .line button.ghost { padding: 8px; font-size: 16px; }
+.picks { position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; max-height: min(300px, 40vh); overflow-y: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 4px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.16); z-index: 2; }
+.picks button { display: flex; gap: 10px; align-items: baseline; width: 100%; background: none; border: 0; text-align: left; padding: 6px 10px; }
+.picks button > span { overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 100%; }
+.picks small { color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
+.picks .at, .rows .at { background: var(--selected); }
+.pictures { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.pictures button { padding: 2px; position: relative; }
+.pictures button::after { content: "×"; position: absolute; top: 2px; right: 2px; width: 20px; line-height: 20px; text-align: center; background: var(--bg); border-radius: 50%; }
+.pictures img { display: block; height: 64px; max-width: 120px; object-fit: cover; border-radius: 5px; }
+.info { display: flex; align-items: center; gap: 4px; margin-top: 6px; min-width: 0; font-size: 12px; color: var(--soft); }
+.info button { overflow: hidden; text-overflow: ellipsis; padding: 2px 6px; font-size: 12px; }
+.info select { font: inherit; color: inherit; background: var(--bg); border: 0; border-radius: 5px; padding: 3px; }
+.info .usage { margin-left: auto; white-space: nowrap; }
 
 .markdown { overflow-wrap: anywhere; }
 .markdown > :first-child { margin-top: 0; }
@@ -127,7 +147,48 @@ summary { cursor: pointer; }
 .markdown th, .markdown td { border: 1px solid var(--line); padding: 4px 10px; text-align: left; }
 
 .veil { position: fixed; inset: 0; background: rgb(0 0 0 / 0.4); display: grid; place-items: center; }
-.picker { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 14px; width: min(560px, 92vw); height: min(520px, 86vh); display: flex; flex-direction: column; gap: 10px; }
+.veil { z-index: 5; }
+.picker, .box { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 14px; width: min(560px, 92vw); display: flex; flex-direction: column; gap: 10px; }
+.picker, .box.tall { height: min(560px, 86vh); height: min(560px, 86dvh); }
+.box { max-height: 86vh; outline: none; }
+.box.wide-box { width: min(760px, 92vw); }
+.box h2 { font-size: 15px; margin: 0; }
+.box p { margin: 0; }
+.box form { display: contents; }
+.box label:not(.check) input { margin-top: 6px; }
+.check { display: flex; gap: 8px; align-items: baseline; color: var(--soft); font-size: 13px; }
+.check input { width: auto; }
+.rows { flex: 1; overflow-y: auto; min-height: 0; }
+.rows h3 { font-size: 12px; font-weight: 600; color: var(--soft); margin: 8px 8px 2px; }
+.rows button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 7px 10px; white-space: normal; overflow-wrap: anywhere; }
+.rows button:hover { background: var(--raised); }
+.rows button.at { background: var(--selected); }
+.rows button[aria-current="true"] { color: var(--accent); font-weight: 600; }
+.rows small { color: var(--soft); margin-left: 8px; font-weight: 400; }
+.rows .branch { color: var(--soft); }
+.rows .branch.active { color: var(--text); }
+.rows .branch.by-user.active { font-weight: 600; }
+.rows mark { background: var(--accent); color: var(--on-accent); border-radius: 4px; padding: 0 5px; }
+.menu { position: relative; }
+.menu > button { font-size: 18px; line-height: 1; padding: 4px 8px; }
+.menu > div { position: absolute; right: 0; top: calc(100% + 4px); z-index: 4; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 4px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.16); display: flex; flex-direction: column; }
+.menu > div button { background: none; border: 0; text-align: left; padding: 7px 14px; }
+.menu > div button:hover:enabled { background: var(--raised); }
+
+main .terminals { height: 42%; min-height: 160px; border-top: 1px solid var(--line); display: flex; flex-direction: column; }
+.terminals header { display: flex; align-items: center; gap: 4px; padding: 4px 8px; }
+.terminals [role="tablist"] { display: flex; gap: 4px; overflow-x: auto; min-width: 0; }
+.terminals .hide { margin-left: auto; }
+.tab { display: flex; border-radius: 7px; }
+.tab.selected { background: var(--selected); }
+.tab button { background: none; border: 0; padding: 3px 8px; }
+.terminal { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 8px 6px 12px; }
+.terminal .screen { flex: 1; min-height: 0; overflow: hidden; }
+.terminal .xterm .xterm-viewport, .terminal .xterm .xterm-scrollable-element { background: transparent !important; }
+.keys { display: flex; gap: 4px; overflow-x: auto; padding: 6px 0; }
+.keys button { min-width: 42px; min-height: 38px; padding: 4px 8px; flex: none; }
+.keys button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.terminal .line { display: flex; gap: 6px; }
 .picker form { display: flex; gap: 8px; }
 .picker ul { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
 .picker li button { width: 100%; text-align: left; background: none; border-color: transparent; }
@@ -151,8 +212,19 @@ summary { cursor: pointer; }
   input, textarea { font-size: 16px; }
   .chat > header { align-items: center; gap: 4px; padding: 4px 14px 4px 4px; }
   .chat > header .path { display: none; }
+  .chat > header strong { flex: 1; }
+  .menu > button { min-width: 44px; min-height: 44px; }
+  .menu > div button, .rows button, .picks button { min-height: 44px; }
+  .info button, .info select { min-height: 36px; font-size: 13px; }
+  .composer .line { gap: 6px; }
+  .app.with-terminal { grid-template-rows: minmax(0, 1fr); }
+  .app.with-terminal .sidebar, .app.with-terminal main > :not(.terminals) { display: none; }
+  main .terminals { height: 100%; border: 0; }
+  .terminals .hide { display: none; }
+  .tab button { min-height: 40px; }
+  .terminal .line button { min-height: 44px; }
   .column { padding: 14px; }
   .bottom { padding-top: 0; }
   .composer textarea { padding: 10px 12px; }
-  .composer button, .actions button { min-height: 44px; }
+  .composer .line button, .actions button { min-height: 44px; }
 }

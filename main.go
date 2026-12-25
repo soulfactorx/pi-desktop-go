@@ -4,17 +4,20 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"errors"
 	"fmt"
 	"log"
 	"net/url"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"github.com/soulfactorx/pi-desktop-go/frontend"
 	"github.com/soulfactorx/pi-desktop-go/internal/app"
@@ -59,6 +62,7 @@ func main() {
 		d.addTray()
 	}
 	d.NewWindow()
+	d.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { go d.notify(a) })
 	if err := d.app.Run(); err != nil {
 		log.Fatal(err)
 	}
@@ -118,6 +122,27 @@ func (d *Desktop) show() {
 	}
 	all[0].Show()
 	all[0].Focus()
+}
+
+// notify shows the system's notices when Pi is done or asks something and no
+// window is looked at. Not one of Wails' services: it can't start in a macOS
+// program without a bundle, and the app would end with it.
+func (d *Desktop) notify(a *app.App) {
+	n := notifications.New()
+	if err := n.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		log.Print("notifications: ", err)
+		return
+	}
+	if ok, err := n.RequestNotificationAuthorization(); err != nil || !ok {
+		return
+	}
+	n.OnNotificationResponse(func(notifications.NotificationResult) { d.show() })
+	looking := func() bool {
+		return slices.ContainsFunc(d.app.Window.GetAll(), func(w application.Window) bool { return w.IsFocused() })
+	}
+	app.Watch(context.Background(), a, looking, func(v app.Notice) {
+		_ = n.SendNotification(notifications.NotificationOptions{ID: v.Session, Title: v.Title, Body: v.Text})
+	})
 }
 
 func (d *Desktop) addTray() {

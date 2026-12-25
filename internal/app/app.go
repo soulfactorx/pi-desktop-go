@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"sync/atomic"
 	"time"
 
 	"github.com/soulfactorx/pi-desktop-go/internal/hostbin"
@@ -20,7 +21,9 @@ import (
 // App holds the hosts. Every exported method is callable from a page: what
 // isn't for pages is a function of this package.
 type App struct {
-	local *hosts.Host
+	local    *hosts.Host
+	asked    atomic.Int64 // when a page last asked for the sessions, see Looking
+	notifies atomic.Bool
 }
 
 func New() *App {
@@ -97,6 +100,7 @@ func (a *App) PiStatus(host string) (protocol.PiStatus, error) {
 }
 
 func (a *App) Sessions(host string) ([]protocol.SessionSummary, error) {
+	a.asked.Store(time.Now().UnixMilli())
 	return ask[[]protocol.SessionSummary](a, host, protocol.SessionList, nil, quick)
 }
 

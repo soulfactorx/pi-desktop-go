@@ -1,28 +1,56 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as bridge from "./bridge";
-import type { PiStatus, SessionSummary } from "./bridge";
+import type { PiStatus, SessionSummary, StoredSession, Terminal } from "./bridge";
 import { Chat } from "./chat/Chat";
+import { Modal } from "./dialogs";
 import { FolderPicker } from "./FolderPicker";
+import { History } from "./History";
+import * as notify from "./notify";
+import { TerminalPanel } from "./TerminalPanel";
+import { folderName, message } from "./text";
 
 /** This machine. SSH and WSL hosts come later (docs/DESIGN.md). */
 const HOST = "local";
 /** Remembered for this window alone: each may show another conversation. */
 const SELECTED = "pi-desktop.session";
 
-export const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-export const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+interface TrustQuestion {
+  cwd: string;
+  answer: (choice: "always" | "once" | "no" | undefined) => void;
+}
 
 export function App() {
   const [list, setList] = useState<SessionSummary[]>();
+  const [history, setHistory] = useState<StoredSession[]>([]);
   const [selected, setSelected] = useState(() => sessionStorage.getItem(SELECTED) ?? "");
   const [status, setStatus] = useState<PiStatus>();
+  const [outdated, setOutdated] = useState(false);
   const [problem, setProblem] = useState("");
   const [picking, setPicking] = useState(false);
   const [opening, setOpening] = useState("");
+  const [question, setQuestion] = useState<TrustQuestion>();
 
+  const [terminals, setTerminals] = useState<Terminal[]>([]);
+  const [terminal, setTerminal] = useState("");
+  const [panel, setPanel] = useState(false);
+  const [signedIn, setSignedIn] = useState(0);
+  const first = useRef<Record<string, string>>({});
+
+  const attempt = async (work: () => Promise<unknown>) => {
+    try {
+      await work();
+    } catch (e) {
+      setProblem(message(e));
+    }
+  };
+
+  const last = useRef<SessionSummary[]>();
   const refresh = useCallback(async () => {
     try {
-      setList(await bridge.sessions(HOST));
+      const now = await bridge.sessions(HOST);
+      if (document.hidden && notify.isAllowed()) void notify.show(notify.whatIsNew(last.current, now));
+      last.current = now;
+      setList(now);
       setProblem("");
     } catch (e) {
       setProblem(message(e));
@@ -33,7 +61,7 @@ export function App() {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     const loop = async () => {
-      if (!document.hidden) await refresh();
+      if (!document.hidden || notify.isAllowed()) await refresh();
       if (!stopped) timer = setTimeout(loop, 2000);
     };
     void loop();
@@ -43,26 +71,82 @@ export function App() {
     };
   }, [refresh]);
 
-  const checkPi = useCallback(() => {
-    bridge.piStatus(HOST).then(setStatus, () => setStatus(undefined));
-  }, []);
-  useEffect(checkPi, [checkPi]);
+  // The saved ones change when a conversation is opened, closed or named, or
+  // a run ends; what a Pi in a terminal does is seen on coming back.
+  const files = list?.map((s) => `${s.sessionFile} ${s.title} ${s.busy}`).join("\n");
+  useEffect(() => {
+    const load = () => {
+      if (!document.hidden) bridge.history(HOST).then(setHistory, () => {}); // an older daemon has none
+    };
+    if (files === undefined) return;
+    load();
+    document.addEventListener("visibilitychange", load);
+    return () => document.removeEventListener("visibilitychange", load);
+  }, [files]);
 
-  const select = (id: string) => {
+  const checkHost = useCallback(() => {
+    bridge.piStatus(HOST).then(setStatus, () => setStatus(undefined));
+    bridge.hostOutdated(HOST).then(setOutdated, () => {});
+    bridge.terminals(HOST).then(setTerminals, () => {});
+  }, []);
+  useEffect(checkHost, [checkHost]);
+
+  const select = useCallback((id: string) => {
     sessionStorage.setItem(SELECTED, id);
     setSelected(id);
+  }, []);
+
+  const [canNotify, setCanNotify] = useState(false);
+  useEffect(() => void notify.canAsk().then(setCanNotify), []);
+  useEffect(() => notify.onChosen(select), [select]);
+  const allowNotices = () =>
+    attempt(async () => {
+      setCanNotify(false);
+      if (!(await notify.allow())) throw new Error("브라우저가 알림을 막았습니다. 주소창의 사이트 설정에서 알림을 허용하면 켜집니다");
+    });
+
+  /** Asks what to do with a project's own extensions and settings, when nothing was decided yet. */
+  const trustFor = async (cwd: string): Promise<{ trust?: "yes" | "no" } | undefined> => {
+    const known = await bridge.trust(HOST, cwd).catch(() => undefined);
+    if (known?.effective !== "ask") return {};
+    const choice = await new Promise<"always" | "once" | "no" | undefined>((answer) => setQuestion({ cwd, answer }));
+    setQuestion(undefined);
+    if (choice === "always") await bridge.setTrust(HOST, cwd, true);
+    return choice && (choice === "always" ? {} : { trust: choice === "once" ? "yes" : "no" });
   };
 
   const open = async (cwd: string, sessionFile?: string) => {
     setPicking(false);
+    // Two Pis must not write to one file.
+    const same = sessionFile && list?.find((s) => s.sessionFile === sessionFile && s.state === "running");
+    if (same) return select(same.sessionId);
     setOpening(folderName(cwd));
     try {
-      const session = await bridge.openSession(HOST, { cwd, sessionFile });
+      const trust = await trustFor(cwd);
+      if (!trust) return;
+      const session = await bridge.openSession(HOST, { cwd, sessionFile, ...trust });
       select(session.sessionId);
       await refresh();
     } catch (e) {
       setProblem(message(e));
-      checkPi();
+      checkHost();
+    } finally {
+      setOpening("");
+    }
+  };
+
+  const restart = async (session: string, cwd: string, sessionFile?: string) => {
+    // It may be gone already, with the daemon that had it.
+    await bridge.closeSession(HOST, session).catch(() => {});
+    setList((all) => all?.filter((s) => s.sessionId !== session));
+    // A conversation that nothing was said in has no file yet.
+    const saved = sessionFile && (await bridge.history(HOST)).some((s) => s.path === sessionFile);
+    setOpening(folderName(cwd));
+    try {
+      const trust = await trustFor(cwd);
+      const opened = await bridge.openSession(HOST, { cwd, sessionFile: saved ? sessionFile : undefined, ...trust });
+      select(opened.sessionId);
+      await refresh();
     } finally {
       setOpening("");
     }
@@ -70,34 +154,80 @@ export function App() {
 
   const pick = async () => {
     if (!bridge.pickFolder) return setPicking(true);
-    try {
-      const folder = await bridge.pickFolder();
+    const choose = bridge.pickFolder;
+    await attempt(async () => {
+      const folder = await choose();
       if (folder) await open(folder);
-    } catch (e) {
-      setProblem(message(e));
-    }
+    });
   };
 
-  const close = async (s: SessionSummary) => {
-    try {
+  const close = (s: SessionSummary) =>
+    attempt(async () => {
       await bridge.closeSession(HOST, s.sessionId);
       if (selected === s.sessionId) select("");
       await refresh();
-    } catch (e) {
-      setProblem(message(e));
-    }
+    });
+
+  const openTerminal = (kind: Terminal["kind"], cwd: string) =>
+    attempt(async () => {
+      const opened = await bridge.openTerminal(HOST, { cwd, kind, cols: 80, rows: 24 });
+      first.current[opened.id] = kind === "pi" ? "/login\r" : "";
+      setTerminals((all) => [...all, opened]);
+      setTerminal(opened.id);
+      setPanel(true);
+    });
+
+  const closeTerminal = (id: string) =>
+    attempt(async () => {
+      await bridge.closeTerminal(HOST, id);
+      const left = terminals.filter((t) => t.id !== id);
+      setTerminals(left);
+      setSignedIn((n) => n + 1);
+      if (id === terminal) setTerminal(left.at(-1)?.id ?? "");
+      if (left.length === 0) setPanel(false);
+    });
+
+  const showTerminals = () => {
+    if (terminals.length === 0) return void openTerminal("shell", current?.cwd ?? "~");
+    if (!terminals.some((t) => t.id === terminal)) setTerminal(terminals.at(-1)!.id);
+    setPanel(true);
+  };
+  const hideTerminals = () => {
+    setPanel(false);
+    setSignedIn((n) => n + 1);
   };
 
+  const restartHost = () =>
+    attempt(async () => {
+      setOpening("새 버전");
+      try {
+        await bridge.restartHost(HOST);
+        setTerminals([]);
+        setPanel(false);
+        await refresh();
+        checkHost();
+      } finally {
+        setOpening("");
+      }
+    });
+
+  const current = list?.find((s) => s.sessionId === selected);
+  const openFiles = new Set(list?.map((s) => s.sessionFile));
   const piProblem = status && (status.piError || (!status.node.ok && status.node.error));
 
   return (
-    <div className={`app${selected ? " open" : ""}`}>
+    <div className={`app${selected ? " open" : ""}${panel ? " with-terminal" : ""}`}>
       <aside className="sidebar">
         <header>
           <strong>Pi Desktop</strong>
-          <button className="ghost" title="새 창" aria-label="새 창" onClick={() => void bridge.newWindow()}>
-            ⧉
-          </button>
+          <span>
+            <button className="ghost" title="터미널" aria-label="터미널" onClick={showTerminals}>
+              ›_
+            </button>
+            <button className="ghost" title="새 창" aria-label="새 창" onClick={() => void bridge.newWindow()}>
+              ⧉
+            </button>
+          </span>
         </header>
         <button className="primary" onClick={() => void pick()} disabled={!!opening}>
           {opening ? `${opening} 여는 중…` : "폴더 열기"}
@@ -116,7 +246,13 @@ export function App() {
             </div>
           ))}
           {list?.length === 0 && <p className="hint">폴더를 열면 대화가 시작됩니다.</p>}
+          <History list={history.filter((s) => !openFiles.has(s.path))} disabled={!!opening} onOpen={(s) => void open(s.cwd, s.path)} />
         </nav>
+        {canNotify && (
+          <button className="ghost" onClick={() => void allowNotices()}>
+            작업이 끝나면 알림 받기
+          </button>
+        )}
         {status?.pi && <footer title={status.pi.cliPath}>Pi {status.pi.version}</footer>}
       </aside>
       <main>
@@ -125,6 +261,14 @@ export function App() {
             <span>{problem}</span>
             <button className="ghost" aria-label="지우기" onClick={() => setProblem("")}>
               ×
+            </button>
+          </div>
+        )}
+        {outdated && (
+          <div className="banner">
+            <span>앱이 새 버전이 되었습니다. 켜 둔 대화를 다시 시작해야 새 기능이 모두 됩니다. 대화 내용은 남고, 하던 작업은 멈춥니다.</span>
+            <button onClick={() => void restartHost()} disabled={!!opening}>
+              다시 시작
             </button>
           </div>
         )}
@@ -139,16 +283,56 @@ export function App() {
                 </>
               )}
             </span>
-            <button onClick={checkPi}>다시 확인</button>
+            <button onClick={checkHost}>다시 확인</button>
           </div>
         )}
         {selected ? (
-          <Chat key={selected} host={HOST} session={selected} onReopen={open} onBack={() => select("")} />
+          <Chat
+            key={selected}
+            host={HOST}
+            session={selected}
+            summary={current}
+            signedIn={signedIn}
+            onOpen={open}
+            onRestart={restart}
+            onTerminal={(kind, cwd) => void openTerminal(kind, cwd)}
+            onChanged={() => void refresh()}
+            onBack={() => select("")}
+          />
         ) : (
           <div className="empty">왼쪽에서 대화를 고르거나 폴더를 여세요.</div>
         )}
+        {panel && (
+          <TerminalPanel
+            host={HOST}
+            list={terminals}
+            selected={terminal}
+            first={first.current}
+            onSelect={setTerminal}
+            onNew={() => void openTerminal("shell", current?.cwd ?? terminals.at(-1)?.cwd ?? "~")}
+            onCloseTerminal={(id) => void closeTerminal(id)}
+            onEnd={() => setSignedIn((n) => n + 1)}
+            onHide={hideTerminals}
+          />
+        )}
       </main>
       {picking && <FolderPicker host={HOST} onPick={(d) => void open(d)} onCancel={() => setPicking(false)} />}
+      {question && (
+        <Modal label="이 폴더를 믿을까요?" onClose={() => question.answer(undefined)}>
+          <h2>이 폴더를 믿을까요?</h2>
+          <p>
+            <b>{folderName(question.cwd)}</b> 폴더에 Pi 설정이나 확장이 들어 있습니다. 확장은 이 기기에서 프로그램을 실행할 수 있으니, 직접 만들었거나 아는 곳에서 받은
+            폴더만 믿으세요.
+          </p>
+          <div className="actions">
+            <button onClick={() => question.answer("no")}>불러오지 않고 열기</button>
+            <button onClick={() => question.answer("once")}>이번만 믿기</button>
+            <button className="primary" onClick={() => question.answer("always")}>
+              믿고 열기
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

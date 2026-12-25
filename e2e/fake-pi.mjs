@@ -1,4 +1,6 @@
 // Stands in for `pi --mode rpc`: enough of it for the screens, and always the same.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 const out = (record) => process.stdout.write(JSON.stringify(record) + "\n");
@@ -6,12 +8,36 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const messages = [];
 let stop = false;
 const answers = new Map();
+let model = { id: "one", name: "모델 하나", provider: "fake", input: ["text"] };
+const models = [model, { id: "two", name: "모델 둘", provider: "fake", input: ["text"] }];
+let thinking = "medium";
+let name = "";
+const argument = (flag) => process.argv[process.argv.indexOf(flag) + 1];
+
+// Conversations are kept as Pi keeps them, so that the app's list has them.
+const dir = join(process.env.PI_CODING_AGENT_DIR ?? "/fake", "sessions", `--${process.cwd().replace(/^\//, "").replace(/\//g, "-")}--`);
+let file = process.argv.includes("--session") ? argument("--session") : join(dir, `${process.pid}.jsonl`);
+if (existsSync(file)) {
+  for (const line of readFileSync(file, "utf8").trim().split("\n").slice(1)) {
+    const entry = JSON.parse(line);
+    if (entry.type === "message") messages.push(entry.message);
+    if (entry.type === "session_info") name = entry.name;
+  }
+}
+const save = () => {
+  if (!process.env.PI_CODING_AGENT_DIR) return;
+  mkdirSync(dir, { recursive: true });
+  const header = { type: "session", version: 3, id: String(process.pid), timestamp: new Date().toISOString(), cwd: process.cwd() };
+  const entries = messages.map((message, i) => ({ type: "message", id: `e${i}`, parentId: i ? `e${i - 1}` : null, message }));
+  writeFileSync(file, [header, ...entries, { type: "session_info", name }].map((e) => JSON.stringify(e)).join("\n") + "\n");
+};
 
 const add = (message) => {
   out({ type: "message_start", message: message.role === "assistant" ? { ...message, content: [] } : message });
 };
 const finish = (message) => {
   messages.push(message);
+  save();
   out({ type: "message_end", message });
 };
 
@@ -28,10 +54,10 @@ async function say(text, ms) {
   finish(message);
 }
 
-async function prompt(text) {
+async function prompt(text, images = []) {
   stop = false;
   out({ type: "agent_start" });
-  const message = { role: "user", content: [{ type: "text", text }], timestamp: Date.now() };
+  const message = { role: "user", content: [{ type: "text", text }, ...images], timestamp: Date.now() };
   add(message);
   finish(message);
   if (text === "세기" || text === "count") await say(Array.from({ length: 60 }, (_, i) => `n${i}`).join(" "), 40);
@@ -45,7 +71,7 @@ async function prompt(text) {
   } else if (text === "죽어") {
     process.stderr.write("fake-pi: 일부러 끝냄\n");
     process.exit(7);
-  } else await say(`메아리: ${text}`, 10);
+  } else await say(`메아리: ${text}${images.length ? ` (이미지 ${images.length}장)` : ""}`, 10);
   out({ type: "agent_settled" });
 }
 
@@ -55,13 +81,39 @@ createInterface({ input: process.stdin })
     const c = JSON.parse(line);
     const answer = (data) => out({ id: c.id, type: "response", command: c.type, success: true, data });
     if (c.type === "extension_ui_response") answers.get(c.id)?.(c);
-    else if (c.type === "get_state") answer({ sessionFile: "/fake/session.jsonl" });
+    else if (c.type === "get_state") answer({ sessionFile: file, sessionName: name, model, thinkingLevel: thinking });
+    else if (c.type === "get_available_thinking_levels") answer({ levels: ["off", "medium", "high"] });
+    else if (c.type === "get_session_stats") answer({ cost: 0.5, contextUsage: { tokens: 1000, contextWindow: 200000, percent: 12.4 } });
+    else if (c.type === "get_commands") answer({ commands: [{ name: "skill:그림", description: "그림을 그립니다", source: "skill" }, { name: "desktop:tree", source: "extension" }] });
+    else if (c.type === "get_available_models") answer({ models });
+    else if (c.type === "set_model") {
+      model = models.find((m) => m.id === c.modelId);
+      answer(model);
+    } else if (c.type === "set_thinking_level") {
+      thinking = c.level;
+      answer();
+    } else if (c.type === "set_session_name") {
+      name = c.name;
+      save();
+      answer();
+    } else if (c.type === "get_tree") {
+      const nodes = messages.map((message, i) => ({ entry: { type: "message", id: `e${i}`, parentId: i ? `e${i - 1}` : null, timestamp: String(i).padStart(4, "0"), message }, children: [] }));
+      nodes.forEach((n, i) => i && nodes[i - 1].children.push(n));
+      answer({ tree: nodes.slice(0, 1), leafId: messages.length ? `e${messages.length - 1}` : null });
+    } else if (c.type === "fork" || (c.type === "prompt" && c.message.startsWith("/desktop:tree "))) {
+      const target = c.entryId ?? JSON.parse(c.message.slice(14)).target;
+      const at = Number(target.slice(1));
+      if (c.type === "fork") file = join(dir, `${process.pid}-${at}.jsonl`);
+      messages.length = messages[at].role === "user" ? at : at + 1;
+      save();
+      answer({ cancelled: false });
+    }
     else if (c.type === "get_messages") answer({ messages });
     else if (c.type === "abort") {
       stop = true;
       answer();
     } else if (c.type === "prompt") {
       answer();
-      void prompt(c.message);
+      void prompt(c.message, c.images);
     } else out({ id: c.id, type: "response", command: c.type, success: false, error: `모르는 명령 ${c.type}` });
   });

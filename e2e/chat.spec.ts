@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +14,7 @@ let server: ChildProcess | undefined;
 /** Starts cmd/devserver (built by `npm test`), with a daemon of its own. */
 async function start() {
   server = spawn(join(root, "e2e", ".bin", "devserver"), ["-port", String(port), "-dist", join(root, "frontend", "dist")], {
-    env: { ...process.env, PI_DESKTOP_GO_HOME: home, PI_DESKTOP_PI_CLI: join(root, "e2e", "fake-pi.mjs"), PI_DESKTOP_IDLE_SHUTDOWN_MS: "3000" },
+    env: { ...process.env, PI_DESKTOP_GO_HOME: home, PI_CODING_AGENT_DIR: join(home, "agent"), PI_CODING_AGENT_SESSION_DIR: "", PI_DESKTOP_PI_CLI: join(root, "e2e", "fake-pi.mjs"), PI_DESKTOP_IDLE_SHUTDOWN_MS: "3000" },
     stdio: "inherit",
   });
   await expect.poll(() => fetch(`http://127.0.0.1:${port}/`).then((r) => r.status, () => 0)).toBe(200);
@@ -50,12 +50,16 @@ test.afterEach(async () => {
 const log = (page: Page) => page.getByRole("log");
 const url = () => `http://127.0.0.1:${port}/`;
 
+async function pickFolder(page: Page) {
+  await page.getByRole("button", { name: "폴더 열기" }).click();
+  await expect(page.getByLabel("폴더 경로")).not.toHaveValue("");
+  await page.getByLabel("폴더 경로").fill(home);
+  await page.getByRole("button", { name: "이 폴더 열기" }).click();
+}
+
 async function openFolder(page: Page) {
   await page.goto(url());
-  await page.getByRole("button", { name: "폴더 열기" }).click();
-  await page.getByLabel("폴더 경로").fill(home);
-  await page.getByRole("button", { name: "이동" }).click();
-  await page.getByRole("button", { name: "이 폴더 열기" }).click();
+  await pickFolder(page);
   await expect(page.getByLabel("메시지", { exact: true })).toBeEnabled();
 }
 
@@ -148,6 +152,141 @@ test("Pi가 죽으면 이유를 보이고 다시 열 수 있다", async ({ page 
   await expect(log(page)).toContainText("메아리: 살았니");
 });
 
+const nav = (page: Page) => page.getByRole("navigation");
+const menu = async (page: Page, item: string) => {
+  await page.getByRole("button", { name: "대화 메뉴" }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+};
+
+test("닫은 대화를 지난 대화에서 다시 열고, 이름을 바꾼다", async ({ page }) => {
+  await openFolder(page);
+  await say(page, "첫 질문");
+  await expect(log(page)).toContainText("메아리: 첫 질문");
+  await menu(page, "이름 바꾸기");
+  await page.getByLabel("대화 이름", { exact: true }).last().fill("새 이름");
+  await page.getByRole("button", { name: "확인" }).click();
+  await expect(nav(page).getByRole("button", { name: /새 이름/ })).toBeVisible();
+  await page.getByRole("button", { name: "대화 닫기" }).click();
+  const stored = page.getByRole("region", { name: "지난 대화" }).getByRole("button", { name: /새 이름/ });
+  await stored.click();
+  await expect(log(page)).toContainText("메아리: 첫 질문");
+  await expect(stored).toHaveCount(0); // it is among the open ones now
+  await expect(page.locator(".chat header")).toContainText("새 이름");
+});
+
+test("모델과 생각 수준을 고르고, 사용량을 보인다", async ({ page }) => {
+  await openFolder(page);
+  await expect(page.getByText("12% / 200k · $0.500")).toBeVisible();
+  await page.getByLabel("생각 수준").selectOption({ label: "생각 높음" });
+  await say(page, "/model");
+  await page.getByLabel("모델 찾기").fill("둘");
+  await page.getByLabel("모델 찾기").press("Enter");
+  await expect(page.getByRole("button", { name: "모델 고르기" })).toContainText("모델 둘");
+  await expect(page.getByLabel("생각 수준")).toHaveValue("high");
+});
+
+test("앞의 질문부터 다시 하고, 새 대화로 나눈다", async ({ page, context }) => {
+  await openFolder(page);
+  for (const text of ["하나", "둘"]) {
+    await say(page, text);
+    await expect(log(page)).toContainText(`메아리: ${text}`);
+  }
+  const second = await context.newPage();
+  await second.goto(url());
+  await nav(second).getByRole("button", { name: /하나/ }).click();
+  await expect(log(second)).toContainText("메아리: 둘");
+
+  await menu(page, "대화의 갈래");
+  const tree = page.getByRole("dialog", { name: "대화의 갈래" });
+  await tree.getByRole("button", { name: "둘", exact: true }).click();
+  await tree.getByRole("button", { name: "이 질문부터 다시" }).click();
+  await expect(page.getByLabel("메시지", { exact: true })).toHaveValue("둘");
+  for (const p of [page, second]) {
+    await expect(log(p)).not.toContainText("메아리: 둘");
+    await expect(log(p)).toContainText("메아리: 하나");
+  }
+  await say(page, "셋");
+  await expect(log(second)).toContainText("메아리: 셋");
+
+  await say(page, "/tree");
+  await tree.getByRole("button", { name: "셋", exact: true }).click();
+  await tree.getByRole("button", { name: "여기서 새 대화로 나누기" }).click();
+  await expect(log(page)).not.toContainText("메아리: 셋");
+  await expect(page.getByRole("region", { name: "지난 대화" })).toContainText("하나"); // the one left
+});
+
+test("파일과 명령을 골라 넣고, 이미지를 보낸다", async ({ page }) => {
+  mkdirSync(join(home, "src"));
+  writeFileSync(join(home, "src", "한글 문서.md"), "");
+  await openFolder(page);
+  const box = page.getByLabel("메시지", { exact: true });
+  await box.pressSequentially("읽어 @한글");
+  await expect(page.getByRole("option", { name: "src/한글 문서.md" })).toBeVisible();
+  await box.press("Enter");
+  await expect(box).toHaveValue('읽어 "src/한글 문서.md" ');
+  await box.fill("");
+  await box.pressSequentially("/그림");
+  await page.getByRole("option", { name: /skill:그림/ }).click();
+  await expect(box).toHaveValue("/skill:그림 ");
+  await expect(page.getByRole("listbox", { name: "명령" })).toHaveCount(0);
+
+  await box.fill("이게 뭐야");
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  await page.locator('input[type="file"]').setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await expect(page.getByRole("button", { name: "이미지 1 빼기" })).toBeVisible();
+  await box.press("Enter");
+  await expect(log(page)).toContainText("메아리: 이게 뭐야 (이미지 1장)");
+  await expect(log(page).getByAltText("보낸 이미지")).toBeVisible();
+  await expect(page.getByRole("button", { name: "이미지 1 빼기" })).toHaveCount(0);
+  await box.press("ArrowUp");
+  await expect(box).toHaveValue("이게 뭐야");
+});
+
+test("Pi 확장이 든 폴더는 먼저 묻는다", async ({ page }) => {
+  mkdirSync(join(home, ".pi", "extensions"), { recursive: true });
+  await page.goto(url());
+  await pickFolder(page);
+  const dialog = page.getByRole("dialog", { name: "이 폴더를 믿을까요?" });
+  await dialog.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "폴더 열기" })).toBeEnabled();
+  await expect(log(page)).toHaveCount(0);
+  await pickFolder(page);
+  await dialog.getByRole("button", { name: "믿고 열기" }).click();
+  await expect(page.getByLabel("메시지", { exact: true })).toBeEnabled();
+});
+
+test("터미널은 화면을 새로 고쳐도 이어진다", async ({ page }) => {
+  test.skip(process.platform === "win32");
+  await openFolder(page);
+  await menu(page, "이 폴더에서 터미널");
+  const screen = page.locator(".xterm-rows");
+  await expect(screen).toBeVisible();
+  await page.keyboard.type("echo a$((40+2))b 한글; pwd\n");
+  await expect(screen).toContainText("a42b 한글");
+  await expect(screen).toContainText(home);
+  await page.reload();
+  await page.getByRole("button", { name: "터미널", exact: true }).click();
+  await expect(screen).toContainText("a42b 한글");
+  await page.getByRole("tab").first().click();
+  await page.locator(".screen").click();
+  await page.keyboard.type("exit\n");
+  await expect(screen).toContainText("끝났습니다");
+  await page.getByRole("button", { name: "터미널 닫기" }).click();
+  await expect(page.locator(".terminals")).toHaveCount(0);
+});
+
+test("화면을 보지 않을 때 끝나면 알린다", async ({ page, context }) => {
+  await context.grantPermissions(["notifications"], { origin: url() });
+  await openFolder(page);
+  await say(page, "세기");
+  await expect(log(page)).toContainText("n2");
+  // The tests' browser has no hidden pages: say that this one is.
+  await page.evaluate(() => Object.defineProperty(document, "hidden", { get: () => true }));
+  const shown = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => `${n.title}: ${n.body}`));
+  await expect.poll(shown).toEqual(["세기: 작업을 마쳤습니다"]);
+});
+
 test("휴대폰에서는 목록과 대화를 하나씩 보이고, 엔터는 줄을 바꾼다", async ({ browser }) => {
   const phone = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
   const page = await phone.newPage();
@@ -164,5 +303,20 @@ test("휴대폰에서는 목록과 대화를 하나씩 보이고, 엔터는 줄�
   await expect(page.getByRole("button", { name: "폴더 열기" })).toBeVisible();
   await expect(log(page)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+
+  await nav(page).getByRole("button", { name: /하나 둘/ }).tap();
+  await menu(page, "이 폴더에서 터미널");
+  await page.getByLabel("터미널 입력").fill("echo b$((40+2))");
+  await page.getByRole("button", { name: "Enter", exact: true }).tap();
+  await expect(page.locator(".xterm-rows")).toContainText("b42");
+  await page.getByLabel("터미널 입력").fill("sleep 100");
+  await page.getByLabel("터미널 입력").press("Enter");
+  await page.getByRole("button", { name: "^C" }).tap();
+  await page.getByLabel("터미널 입력").fill("echo c$((40+2))");
+  await page.getByLabel("터미널 입력").press("Enter");
+  await expect(page.locator(".xterm-rows")).toContainText("c42");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  await page.getByRole("button", { name: "터미널 숨기기" }).tap();
+  await expect(page.getByLabel("메시지", { exact: true })).toBeVisible();
   await phone.close();
 });

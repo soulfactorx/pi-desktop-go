@@ -1,17 +1,45 @@
-import { memo, useLayoutEffect, useRef, useState } from "react";
-import { folderName, message } from "../App";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as bridge from "../bridge";
-import type { Dialog } from "../bridge";
+import type { Dialog, SessionSummary } from "../bridge";
+import { AskText, Menu } from "../dialogs";
+import { folderName, message } from "../text";
 import { formatTokens, type AssistantBlock, type ChatItem } from "./chat-state";
+import { Composer } from "./Composer";
+import { parse } from "./input";
+import type { Picture } from "./images";
 import { Markdown } from "./Markdown";
+import { ModelPicker } from "./ModelPicker";
+import { TreePanel } from "./TreePanel";
+import { useInfo } from "./useInfo";
 import { useSession } from "./useSession";
 
-export function Chat(props: { host: string; session: string; onReopen: (cwd: string, sessionFile?: string) => Promise<void>; onBack: () => void }) {
+/** What of Pi's thinking levels is shown */
+const LEVELS: Record<string, string> = { off: "끔", minimal: "최소", low: "낮음", medium: "보통", high: "높음", xhigh: "매우 높음", max: "최대" };
+
+export function Chat(props: {
+  host: string;
+  session: string;
+  /** As the list has it now; the session's own state has it from when it was opened */
+  summary?: SessionSummary;
+  /** Changes when a sign-in may have changed (a terminal was closed) */
+  signedIn: number;
+  onOpen: (cwd: string, sessionFile?: string) => Promise<void>;
+  onRestart: (session: string, cwd: string, sessionFile?: string) => Promise<void>;
+  onTerminal: (kind: "shell" | "pi", cwd: string) => void;
+  /** The title may be another one now */
+  onChanged: () => void;
+  onBack: () => void;
+}) {
   const { host, session } = props;
-  const { chat, state, loaded, tell } = useSession(host, session);
+  const { chat, state, loaded, snapshots, tell } = useSession(host, session);
   const ended = state?.gone || !!state?.exit || state?.session?.state === "exited";
   const readOnly = state?.writer === "other";
-  const info = state?.session;
+  const known = useRef<SessionSummary>();
+  known.current = props.summary ?? known.current ?? state?.session;
+  const { cwd = "", sessionFile: file, title } = known.current ?? {};
+  const { info, refresh, rereadModels } = useInfo(host, session, `${chat.running} ${snapshots} ${state?.online}`);
+  const [panel, setPanel] = useState<"model" | "tree" | "name">();
+  const [fill, setFill] = useState<{ text: string }>();
 
   const list = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
@@ -21,17 +49,64 @@ export function Chat(props: { host: string; session: string; onReopen: (cwd: str
   });
 
   const run = (work: Promise<unknown>) => work.catch((e) => tell(message(e)));
+  const pi = (command: { type: string } & Record<string, unknown>) => bridge.send(host, session, command);
 
-  const submit = async (text: string) => {
+  const signedIn = useRef(props.signedIn);
+  useEffect(() => {
+    if (signedIn.current === props.signedIn) return;
+    signedIn.current = props.signedIn;
+    void run(rereadModels());
+  });
+
+  const rename = async (to: string) => {
+    await pi({ type: "set_session_name", name: to });
+    props.onChanged();
+  };
+  const compact = (instructions = "") => run(pi({ type: "compact", ...(instructions ? { customInstructions: instructions } : {}) }).then(refresh));
+
+  /** The commands that Pi's terminal has and its RPC mode hasn't */
+  const appCommand = async (command: string, rest: string) => {
+    if (command === "compact") void compact(rest); // told of in the chat, when it ends too
+    else if (command === "model") setPanel("model");
+    else if (command === "tree") setPanel("tree");
+    else if (command === "new") await props.onOpen(cwd);
+    else if (command === "login") props.onTerminal("pi", cwd);
+    else if (command === "name") rest ? await rename(rest) : setPanel("name");
+    else if (command === "reload") {
+      if (!info.commands.some((c) => c.name === "desktop:reload")) throw new Error("이 대화의 Pi는 앱을 업데이트하기 전에 켜졌습니다. 메뉴에서 Pi를 다시 시작하세요");
+      await pi({ type: "prompt", message: "/desktop:reload" });
+      await refresh();
+    }
+  };
+
+  const submit = async (text: string, pictures: Picture[], later: boolean) => {
     atEnd.current = true;
-    const shell = /^(!!?)\s*([^!\s][\s\S]*)$/.exec(text);
-    if (shell) {
+    const what = parse(text);
+    if (what.kind === "app") return appCommand(what.name, what.rest);
+    if (what.kind === "bash") {
       // Answered when the command ends: don't hold the text until then.
-      void run(bridge.send(host, session, { type: "bash", command: shell[2], excludeFromContext: shell[1] === "!!" }));
+      void run(pi({ type: "bash", command: what.command, excludeFromContext: what.exclude }));
       return;
     }
-    await bridge.send(host, session, { type: "prompt", message: text, ...(chat.running ? { streamingBehavior: "steer" } : {}) });
+    await pi({
+      type: "prompt",
+      message: text,
+      ...(pictures.length > 0 ? { images: pictures.map((p) => ({ type: "image", ...p })) } : {}),
+      ...(chat.running ? { streamingBehavior: later ? "followUp" : "steer" } : {}),
+    });
   };
+
+  const stop = async () => {
+    // What waits would make Pi go on: it goes back to be written on.
+    if (chat.queue.steering.length + chat.queue.followUp.length > 0) {
+      const left = (await pi({ type: "clear_queue" })) as { steering?: string[]; followUp?: string[] };
+      const texts = [...(left.steering ?? []), ...(left.followUp ?? [])];
+      if (texts.length > 0) setFill({ text: texts.join("\n\n") });
+    }
+    await pi({ type: "abort" });
+  };
+
+  const sent = useMemo(() => chat.items.flatMap((i) => (i.kind === "user" && i.text ? [i.text] : [])), [chat.items]);
 
   return (
     <section className="chat">
@@ -39,9 +114,21 @@ export function Chat(props: { host: string; session: string; onReopen: (cwd: str
         <button className="ghost back" aria-label="대화 목록" onClick={props.onBack}>
           ‹
         </button>
-        <strong>{info ? folderName(info.cwd) : "대화"}</strong>
-        <span className="path">{info?.cwd}</span>
+        <strong>{title || (cwd ? folderName(cwd) : "대화")}</strong>
+        <span className="path">{cwd}</span>
         {chat.running && <span className="working">작업 중…</span>}
+        <Menu
+          label="대화 메뉴"
+          items={[
+            { label: "이름 바꾸기", run: () => setPanel("name"), disabled: ended || readOnly },
+            { label: "대화의 갈래", run: () => setPanel("tree"), disabled: ended || readOnly },
+            { label: "컨텍스트 요약하기", run: () => void compact(), disabled: ended || readOnly || chat.running },
+            { label: "같은 폴더에서 새 대화", run: () => void props.onOpen(cwd), disabled: !cwd },
+            { label: "이 폴더에서 터미널", run: () => props.onTerminal("shell", cwd), disabled: !cwd },
+            { label: "Pi 로그인 (터미널)", run: () => props.onTerminal("pi", cwd), disabled: !cwd },
+            { label: "Pi 다시 시작", run: () => void run(props.onRestart(session, cwd, file)), disabled: !cwd || readOnly || chat.running },
+          ]}
+        />
       </header>
 
       <div
@@ -61,7 +148,7 @@ export function Chat(props: { host: string; session: string; onReopen: (cwd: str
           {[...chat.queue.steering, ...chat.queue.followUp].map((text, i) => (
             <div className="user waiting" key={`q${i}`}>
               {text}
-              <small>곧 전달됩니다</small>
+              <small>{i < chat.queue.steering.length ? "곧 전달됩니다" : "작업이 끝나면 전달됩니다"}</small>
             </div>
           ))}
         </div>
@@ -75,7 +162,7 @@ export function Chat(props: { host: string; session: string; onReopen: (cwd: str
               {state?.gone ? "이 대화는 더 이상 열려 있지 않습니다." : "Pi가 끝났습니다."}
               {state?.exit?.stderrTail.trim() && <pre>{state.exit.stderrTail.trim().split("\n").slice(-8).join("\n")}</pre>}
             </span>
-            {info?.sessionFile && <button onClick={() => void props.onReopen(info.cwd, info.sessionFile)}>이어서 다시 열기</button>}
+            {cwd && file && <button onClick={() => void run(props.onRestart(session, cwd, file))}>이어서 다시 열기</button>}
           </div>
         ) : (
           <>
@@ -85,91 +172,103 @@ export function Chat(props: { host: string; session: string; onReopen: (cwd: str
                 <button onClick={() => void run(bridge.claimWriter(host, session))}>제어 가져오기</button>
               </div>
             )}
+            {info.loaded && !info.model && (
+              <div className="banner">
+                <span>쓸 모델이 없습니다. 로그인하거나 모델을 고르세요.</span>
+                <button onClick={() => props.onTerminal("pi", cwd)}>로그인</button>
+                <button onClick={() => setPanel("model")}>모델 고르기</button>
+              </div>
+            )}
             {state?.dialogs.map((d) => (
               <Question key={d.id} dialog={d} disabled={readOnly} onAnswer={(reply) => void run(bridge.answer(host, session, { id: d.id, ...reply }))} />
             ))}
             <Composer
+              host={host}
+              cwd={cwd}
+              draft={`pi-desktop.draft.${session}`}
+              fill={fill}
               disabled={readOnly}
               running={chat.running}
+              commands={info.commands}
+              sent={sent}
               onSubmit={submit}
-              onStop={() => void run(bridge.send(host, session, { type: "abort" }))}
+              onStop={() => void run(stop())}
               onProblem={tell}
             />
+            {info.loaded && (
+              <div className="info">
+                <button className="ghost" title="모델 고르기" aria-label="모델 고르기" disabled={readOnly} onClick={() => setPanel("model")}>
+                  {info.model ? info.model.name || info.model.id : "모델 없음"} ▾
+                </button>
+                {info.levels.length > 1 && (
+                  <select
+                    aria-label="생각 수준"
+                    title="생각 수준"
+                    value={info.thinking}
+                    disabled={readOnly}
+                    onChange={(e) => void run(pi({ type: "set_thinking_level", level: e.target.value }).then(refresh))}
+                  >
+                    {info.levels.map((l) => (
+                      <option key={l} value={l}>
+                        생각 {LEVELS[l] ?? l}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <span className="usage" title="쓴 컨텍스트와 비용">
+                  {info.context && `${info.context.percent === null ? "–" : `${Math.round(info.context.percent)}%`} / ${formatTokens(info.context.contextWindow)}`}
+                  {info.cost ? ` · $${info.cost.toFixed(info.cost < 1 ? 3 : 2)}` : ""}
+                </span>
+              </div>
+            )}
           </>
         )}
       </div>
-    </section>
-  );
-}
 
-/** A touch keyboard: it has no Shift+Enter, and opens over what is being read. */
-const touch = matchMedia("(pointer: coarse)").matches;
-
-function Composer(props: {
-  disabled: boolean;
-  running: boolean;
-  onSubmit: (text: string) => Promise<void>;
-  onStop: () => void;
-  onProblem: (text: string) => void;
-}) {
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const area = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = area.current!;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
-  }, [text]);
-
-  const submit = async () => {
-    const value = text.trim();
-    if (!value || sending || props.disabled) return;
-    setSending(true);
-    try {
-      await props.onSubmit(value);
-      setText("");
-    } catch (e) {
-      props.onProblem(message(e)); // the text stays, to be sent again
-    } finally {
-      setSending(false);
-      area.current?.focus();
-    }
-  };
-
-  return (
-    <form
-      className="composer"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <textarea
-        ref={area}
-        autoFocus={!touch}
-        rows={1}
-        value={text}
-        readOnly={sending}
-        aria-label="메시지"
-        placeholder={touch ? "Pi에게 할 말" : props.running ? "작업 중에 보낼 말 (Enter)" : "Pi에게 할 말 (Enter로 보내기, Shift+Enter로 줄 바꿈, !로 명령 실행)"}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          // Enter while a Korean syllable is being composed only ends it;
-          // WebKit tells so by keyCode 229 alone.
-          if (touch || e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
-          e.preventDefault();
-          void submit();
-        }}
-      />
-      {props.running && (
-        <button type="button" onClick={props.onStop}>
-          중지
-        </button>
+      {panel === "model" && (
+        <ModelPicker
+          host={host}
+          session={session}
+          current={info.model}
+          reread={rereadModels}
+          onDone={() => {
+            setPanel(undefined);
+            void refresh();
+          }}
+          onLogin={() => {
+            setPanel(undefined);
+            props.onTerminal("pi", cwd);
+          }}
+          onClose={() => setPanel(undefined)}
+        />
       )}
-      <button className="primary" disabled={props.disabled || sending || !text.trim()}>
-        보내기
-      </button>
-    </form>
+      {panel === "tree" && (
+        <TreePanel
+          host={host}
+          session={session}
+          busy={chat.running}
+          canMove={info.commands.some((c) => c.name === "desktop:tree")}
+          onDone={(text) => {
+            setPanel(undefined);
+            props.onChanged();
+            atEnd.current = true;
+            if (text) setFill({ text });
+          }}
+          onClose={() => setPanel(undefined)}
+        />
+      )}
+      {panel === "name" && (
+        <AskText
+          label="대화 이름"
+          value={title ?? ""}
+          onAnswer={(to) => {
+            setPanel(undefined);
+            void run(rename(to));
+          }}
+          onClose={() => setPanel(undefined)}
+        />
+      )}
+    </section>
   );
 }
 

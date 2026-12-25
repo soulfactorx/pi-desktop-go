@@ -7,6 +7,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"syscall"
+	"time"
 
 	"github.com/soulfactorx/pi-desktop-go/frontend"
 	"github.com/soulfactorx/pi-desktop-go/internal/app"
@@ -67,10 +69,32 @@ func serve(port int, open bool) error {
 	// Android stops programs whose app is not on the screen, unless Termux
 	// holds this lock.
 	try("termux-wake-lock")
+	go notifyTermux(a, "http://"+addr+"/")
 	if open {
 		_ = try("termux-open-url", address) || try("xdg-open", address)
 	}
 	return http.Serve(l, webserver.Locked(key, webserver.Handler(a, ui)))
+}
+
+// notifyTermux shows notices as Android's own, which come also when the
+// browser sleeps. It takes the Termux:API app and its package; the pages
+// notify where that isn't there.
+func notifyTermux(a *app.App, address string) {
+	run := func(name string, args ...string) error {
+		// Without the app these commands wait for ever.
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, name, args...)
+		cmd.WaitDelay = time.Second
+		return cmd.Run()
+	}
+	if run("termux-notification-remove", "pi-desktop") != nil {
+		return
+	}
+	app.SetNotifies(a)
+	app.Watch(context.Background(), a, func() bool { return app.Looking(a) }, func(n app.Notice) {
+		_ = run("termux-notification", "--id", "pi-desktop-"+n.Session, "--title", n.Title, "--content", n.Text, "--action", "termux-open-url "+address)
+	})
 }
 
 // try runs a program if there is one of that name, without waiting for it.

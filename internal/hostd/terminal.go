@@ -39,6 +39,7 @@ type terminal struct {
 }
 
 func startTerminal(p protocol.TerminalOpen, ended func()) (*terminal, error) {
+	p.Cwd = expandHome(p.Cwd)
 	if st, err := os.Stat(p.Cwd); err != nil || !st.IsDir() {
 		return nil, protocol.Errorf(protocol.CodeInvalidParams, "작업 폴더를 찾을 수 없습니다: %s", p.Cwd)
 	}
