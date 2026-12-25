@@ -362,6 +362,22 @@ test("알림을 켜면 서버가 푸시로 보내고, 누르면 그 대화가 �
   await expect(log(page)).toContainText("메아리: 첫째");
 });
 
+test("새 버전을 누르면 바뀌고, 화면이 쓰던 글을 두고 새로 열린다", async ({ page }) => {
+  let status: Record<string, string> = { version: "0.1.1", ready: "0.1.2" };
+  await page.route("**/api/call/UpdateStatus", (route) => route.fulfill({ json: status }));
+  await page.route("**/api/call/ApplyUpdate", (route) => {
+    status = { version: "0.1.2" };
+    return route.fulfill({ json: null });
+  });
+  await openFolder(page);
+  await expect(page.locator("footer")).toContainText("앱 0.1.1");
+  await page.getByLabel("메시지", { exact: true }).fill("쓰던 글");
+  await page.getByRole("button", { name: "업데이트" }).click();
+  await expect(page.locator("footer")).toContainText("앱 0.1.2");
+  await expect(page.getByRole("button", { name: "업데이트" })).toHaveCount(0);
+  await expect(page.getByLabel("메시지", { exact: true })).toHaveValue("쓰던 글");
+});
+
 test("휴대폰에서는 목록과 대화를 하나씩 보이고, 엔터는 줄을 바꾼다", async ({ browser }) => {
   const phone = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
   const page = await phone.newPage();

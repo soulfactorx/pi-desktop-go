@@ -18,14 +18,14 @@ func TestWhoIsAnswered(t *testing.T) {
 		want                     int
 	}{
 		"page":          {"127.0.0.1:1", "GET", "/", "", nil, 200},
-		"call":          {"localhost:1", "POST", "/api/call/Version", "[]", nil, 200},
-		"own origin":    {"localhost:1", "POST", "/api/call/Version", "[]", map[string]string{"Origin": "http://localhost:1"}, 200},
-		"other name":    {"evil.example:1", "POST", "/api/call/Version", "[]", nil, 403},
-		"other origin":  {"localhost:1", "POST", "/api/call/Version", "[]", map[string]string{"Origin": "https://evil.example"}, 403},
-		"no origin":     {"localhost:1", "POST", "/api/call/Version", "[]", map[string]string{"Origin": "null"}, 403},
+		"call":          {"localhost:1", "POST", "/api/call/Notifies", "[]", nil, 200},
+		"own origin":    {"localhost:1", "POST", "/api/call/Notifies", "[]", map[string]string{"Origin": "http://localhost:1"}, 200},
+		"other name":    {"evil.example:1", "POST", "/api/call/Notifies", "[]", nil, 403},
+		"other origin":  {"localhost:1", "POST", "/api/call/Notifies", "[]", map[string]string{"Origin": "https://evil.example"}, 403},
+		"no origin":     {"localhost:1", "POST", "/api/call/Notifies", "[]", map[string]string{"Origin": "null"}, 403},
 		"cross stream":  {"localhost:1", "GET", "/api/stream", "", map[string]string{"Sec-Fetch-Site": "cross-site"}, 403},
-		"image":         {"localhost:1", "GET", "/api/call/Version", "", nil, 404},
-		"form":          {"localhost:1", "POST", "/api/call/Version", "[]", map[string]string{"Content-Type": "text/plain"}, 415},
+		"image":         {"localhost:1", "GET", "/api/call/Notifies", "", nil, 404},
+		"form":          {"localhost:1", "POST", "/api/call/Notifies", "[]", map[string]string{"Content-Type": "text/plain"}, 415},
 		"unknown":       {"localhost:1", "POST", "/api/call/Stop", "[]", nil, 404},
 		"few arguments": {"localhost:1", "POST", "/api/call/Sessions", "[]", nil, 400},
 	} {

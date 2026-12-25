@@ -18,15 +18,18 @@ import (
 	"github.com/soulfactorx/pi-desktop-go/internal/hosts"
 	"github.com/soulfactorx/pi-desktop-go/internal/protocol"
 	"github.com/soulfactorx/pi-desktop-go/internal/push"
+	"github.com/soulfactorx/pi-desktop-go/internal/update"
 )
 
 // App holds the hosts. Every exported method is callable from a page: what
 // isn't for pages is a function of this package.
 type App struct {
-	local *hosts.Host
-	asked atomic.Int64 // when a page last asked for the sessions, see Looking
-	push  *push.Center
-	show  atomic.Pointer[func(Notice) error] // set where notices are shown without a browser
+	local   *hosts.Host
+	asked   atomic.Int64 // when a page last asked for the sessions, see Looking
+	seen    atomic.Int64 // the same, but for Hidden
+	push    *push.Center
+	updater *update.Updater                    // nil where the program doesn't update itself
+	show    atomic.Pointer[func(Notice) error] // set where notices are shown without a browser
 }
 
 func New() *App {
@@ -90,9 +93,6 @@ func ask[T any](a *App, host, method string, params any, wait time.Duration) (T,
 
 const quick = 30 * time.Second
 
-// Version is the app's.
-func (a *App) Version() string { return hostd.Version }
-
 func (a *App) HostInfo(host string) (protocol.HostInfo, error) {
 	return ask[protocol.HostInfo](a, host, protocol.HostInfoMethod, nil, quick)
 }
@@ -103,7 +103,9 @@ func (a *App) PiStatus(host string) (protocol.PiStatus, error) {
 }
 
 func (a *App) Sessions(host string) ([]protocol.SessionSummary, error) {
-	a.asked.Store(time.Now().UnixMilli())
+	now := time.Now().UnixMilli()
+	a.asked.Store(now)
+	a.seen.Store(now)
 	return ask[[]protocol.SessionSummary](a, host, protocol.SessionList, nil, quick)
 }
 

@@ -16,6 +16,7 @@
 | `internal/hostbin` | 앱 안에 넣은 데몬 프로그램 |
 | `internal/protocol` | 앱과 데몬 사이의 JSON-RPC |
 | `internal/push` | 브라우저로 보내는 알림(웹 푸시). 키와 구독은 데이터 폴더의 `push.json` |
+| `internal/update` | 서버가 GitHub의 새 릴리스를 받아 스스로 바뀌는 일 |
 | `internal/webserver` | 브라우저용 HTTP, 열쇠, 창의 요청 검사 |
 | `cmd/pi-desktop-server` | 창 없는 앱. 이 기기의 브라우저에서만 쓴다 (Termux) |
 | `frontend/src/bridge.ts` | 화면에서 프로그램으로 가는 유일한 길 |

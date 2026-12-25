@@ -1,4 +1,6 @@
-package push
+// Package outbound makes the requests that leave this machine work also on
+// Android, where Go finds neither name servers nor all certificates.
+package outbound
 
 import (
 	"context"
@@ -14,7 +16,8 @@ import (
 	"time"
 )
 
-func client() *http.Client {
+// Client gives up on a request, its answer read to the end, after timeout.
+func Client(timeout time.Duration) *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	if runtime.GOOS == "android" {
 		etc := filepath.Join(os.Getenv("PREFIX"), "etc") // Termux's

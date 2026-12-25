@@ -59,6 +59,8 @@ jobs:
             e2e/package-lock.json
       - name: Format
         run: test -z "$(gofmt -l .)"
+      - name: Go tests
+        run: go test ./internal/... ./cmd/...
       - name: UI
         working-directory: frontend
         run: npm ci && npm test && npm run build
@@ -97,13 +99,45 @@ jobs:
           node-version: 22.19
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: go run ./cmd/build -server -os android -arch arm64
+      # What is tried here is what is released: with an older one to update from.
+      - run: |
+          go run ./cmd/build -server -os android -arch arm64 -version 0.0.1
+          mkdir -p t/older && mv build/bin/pi-desktop-server t/older/
+          go run ./cmd/build -server -no-ui -os android -arch arm64 -version "$VERSION"
+          scripts/pack.sh "$VERSION" android-arm64 t/release
+          cp build/bin/pi-desktop-server scripts/termux/* t/
+          chmod -R a+rX t
+        env:
+          VERSION: 0.1.${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
-          name: pi-desktop-server-android-arm64
-          path: build/bin/pi-desktop-server
+          name: release
+          path: t/release
           retention-days: 7
       - name: Try it in Termux
+        run: docker run --rm --privileged -v "$PWD/t:/t:ro" termux/termux-docker:aarch64 bash /t/test.sh /t
+
+  # Every state of main that passed becomes a release, which the servers out
+  # there fetch and start by themselves (internal/update).
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, termux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - name: Release
         run: |
-          mkdir -m 755 /tmp/t && cp build/bin/pi-desktop-server scripts/termux/* /tmp/t/ && chmod -R a+rX /tmp/t
-          docker run --rm --privileged -v /tmp/t:/t:ro termux/termux-docker:aarch64 bash /t/test.sh /t
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "main has moved on: its own run releases it"
+            exit 0
+          fi
+          gh release create "v$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: 0.1.${{ github.run_number }}

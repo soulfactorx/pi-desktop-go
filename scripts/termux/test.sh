@@ -89,5 +89,38 @@ must "the terminal outlives it too" "$(call Terminals '["local"]')" "$shell"
 call CloseTerminal "[\"local\",\"$shell\"]" >/dev/null
 must "the conversation outlives the server" "$(call Sessions '["local"]')" "$id"
 call CloseSession "[\"local\",\"$id\"]" >/dev/null
-kill $server $llm
+kill $server
+wait $server || true
+
+# An older version finds the release in $dir/release and starts it in its
+# own place; a conversation goes on meanwhile.
+if [ -d "$dir/release" ]; then
+	new=$("$HOME/app/pi-desktop-server" -version)
+	node -e '
+		const { createReadStream } = require("fs");
+		require("http").createServer((q, r) => createReadStream(process.argv[1] + "/" + q.url.split("/").pop()).on("error", () => r.writeHead(404).end()).pipe(r)).listen(18081, "127.0.0.1");
+	' "$dir/release" &
+	files=$!
+	cp "$dir/older/pi-desktop-server" "$HOME/app/pi-desktop-server.x"
+	mv "$HOME/app/pi-desktop-server.x" "$HOME/app/pi-desktop-server"
+	chmod 700 "$HOME/app/pi-desktop-server"
+	export PI_DESKTOP_GO_RELEASES=http://127.0.0.1:18081
+	start
+	# As a page that is looked at does: without one it would not wait to be told.
+	call Sessions '["local"]' >/dev/null
+	must "an older version runs" "$(call UpdateStatus '[]')" '"version":"0.0.1"'
+	id=$(call OpenSession "[\"local\",{\"cwd\":\"$HOME\"}]" | sed 's/.*"sessionId":"\([^"]*\)".*/\1/')
+	i=0
+	until call UpdateStatus '[]' | grep -q ready || [ $i -gt 100 ]; do i=$((i + 1)); sleep 0.3; done
+	must "it fetches the newer one" "$(call UpdateStatus '[]')" "\"ready\":\"$new\""
+	must "and starts it" "$(call ApplyUpdate '[]')" null
+	i=0
+	until call UpdateStatus '[]' | grep -q "\"version\":\"$new\"" || [ $i -gt 50 ]; do i=$((i + 1)); sleep 0.3; done
+	must "which is there now" "$(call UpdateStatus '[]')" "\"version\":\"$new\""
+	must "with the conversation" "$(call Sessions '["local"]')" "$id"
+	kill -0 $server
+	call CloseSession "[\"local\",\"$id\"]" >/dev/null
+	kill $server $files
+fi
+kill $llm
 echo "all ok"

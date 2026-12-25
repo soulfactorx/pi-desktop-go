@@ -22,15 +22,16 @@ func main() {
 	goarch := flag.String("arch", runtime.GOARCH, "processor to build for")
 	onlyHost := flag.Bool("host", false, "build only the daemon's program")
 	server := flag.Bool("server", false, "build pi-desktop-server (for a browser) in place of the desktop program")
+	version := flag.String("version", "", "the release this is; none: one that doesn't update itself")
 	noUI := flag.Bool("no-ui", false, "take the UI already in frontend/dist")
 	flag.Parse()
-	if err := build(*goos, *goarch, *onlyHost, *server, *noUI); err != nil {
+	if err := build(*goos, *goarch, *onlyHost, *server, *noUI, *version); err != nil {
 		fmt.Fprintln(os.Stderr, "build:", err)
 		os.Exit(1)
 	}
 }
 
-func build(goos, goarch string, onlyHost, server, noUI bool) error {
+func build(goos, goarch string, onlyHost, server, noUI bool, version string) error {
 	exe := ""
 	if goos == "windows" {
 		exe = ".exe"
@@ -44,7 +45,9 @@ func build(goos, goarch string, onlyHost, server, noUI bool) error {
 	for _, f := range old {
 		_ = os.Remove(f)
 	}
-	if err := run(".", append(target, "CGO_ENABLED=0"), "go", "build", "-trimpath", "-ldflags", "-s -w",
+	// It is the same whenever its code is, whatever the commit or the
+	// release: another daemon means conversations to start again.
+	if err := run(".", append(target, "CGO_ENABLED=0"), "go", "build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w",
 		"-o", filepath.Join(bin, "pi-desktop-host"+exe), "./cmd/pi-desktop-host"); err != nil || onlyHost {
 		return err
 	}
@@ -57,7 +60,11 @@ func build(goos, goarch string, onlyHost, server, noUI bool) error {
 		}
 	}
 	if server {
-		return run(".", append(target, "CGO_ENABLED=0"), "go", "build", "-trimpath", "-ldflags", "-s -w",
+		flags := "-s -w"
+		if version != "" {
+			flags += " -X github.com/soulfactorx/pi-desktop-go/internal/update.Version=" + version
+		}
+		return run(".", append(target, "CGO_ENABLED=0"), "go", "build", "-trimpath", "-ldflags", flags,
 			"-o", filepath.Join("build", "bin", "pi-desktop-server"+exe), "./cmd/pi-desktop-server")
 	}
 	flags := "-s -w"

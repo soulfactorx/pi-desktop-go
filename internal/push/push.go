@@ -18,6 +18,8 @@ import (
 	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
+
+	"github.com/soulfactorx/pi-desktop-go/internal/outbound"
 )
 
 // Subscription is what a browser gives to be sent notices with.
@@ -47,7 +49,7 @@ type kept struct {
 	Subscriptions []Subscription `json:"subscriptions"`
 }
 
-func New(file string) *Center { return &Center{file: file, client: client()} }
+func New(file string) *Center { return &Center{file: file, client: outbound.Client(20 * time.Second)} }
 
 // load reads the file, or makes the keys the first time. A file that can't
 // be understood is made anew: the pages see another key and subscribe again.
@@ -182,5 +184,3 @@ func (c *Center) send(ctx context.Context, k kept, s Subscription, body []byte) 
 	}
 	return nil
 }
-
-const timeout = 20 * time.Second

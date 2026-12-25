@@ -23,32 +23,55 @@ import (
 
 	"github.com/soulfactorx/pi-desktop-go/frontend"
 	"github.com/soulfactorx/pi-desktop-go/internal/app"
+	"github.com/soulfactorx/pi-desktop-go/internal/hostbin"
 	"github.com/soulfactorx/pi-desktop-go/internal/hostd"
+	"github.com/soulfactorx/pi-desktop-go/internal/update"
 	"github.com/soulfactorx/pi-desktop-go/internal/webserver"
 )
 
 func main() {
 	port := flag.Int("port", 34118, "127.0.0.1의 포트")
 	noOpen := flag.Bool("no-open", false, "브라우저를 열지 않는다")
+	noUpdate := flag.Bool("no-update", false, "새 릴리스로 스스로 업데이트하지 않는다")
 	version := flag.Bool("version", false, "버전을 보인다")
+	check := flag.Bool("check", false, "이 기기에서 돌 수 있는지 보고 버전을 보인다")
 	flag.Parse()
-	if *version {
-		fmt.Println(hostd.Version)
-		return
+	err := error(nil)
+	switch {
+	case *version:
+		fmt.Println(update.Version)
+	case *check:
+		if _, _, err = hostbin.Path(); err == nil {
+			_, err = pages()
+		}
+		if err == nil {
+			fmt.Println(update.Version)
+		}
+	default:
+		err = serve(*port, !*noOpen && os.Getenv(update.UpdatedEnv) == "", !*noUpdate)
 	}
-	if err := serve(*port, !*noOpen); err != nil {
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func serve(port int, open bool) error {
+// pages is the UI inside this program.
+func pages() (fs.FS, error) {
 	ui, err := fs.Sub(frontend.Dist, "dist")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := fs.Stat(ui, "index.html"); err != nil {
-		return errors.New("이 빌드에는 화면이 들어 있지 않습니다. `go run ./cmd/build -server`로 빌드하세요")
+		return nil, errors.New("이 빌드에는 화면이 들어 있지 않습니다. `go run ./cmd/build -server`로 빌드하세요")
+	}
+	return ui, nil
+}
+
+func serve(port int, open, updates bool) error {
+	ui, err := pages()
+	if err != nil {
+		return err
 	}
 	key, err := webserver.Key(filepath.Join(hostd.Home(), "run", "web.key"))
 	if err != nil {
@@ -65,7 +88,15 @@ func serve(port int, open bool) error {
 	a := app.New()
 	defer app.Stop(a)
 	address := "http://" + addr + webserver.KeyPath(key)
-	fmt.Printf("Pi Desktop을 켰습니다. 브라우저에서 여세요 (이 주소는 남에게 주지 마세요):\n\n  %s\n\n끄려면 Ctrl+C. 진행 중인 대화는 꺼도 계속됩니다.\n", address)
+	if was := os.Getenv(update.UpdatedEnv); was != "" {
+		_ = os.Unsetenv(update.UpdatedEnv)
+		fmt.Printf("\n업데이트했습니다: %s → %s\n", was, update.Version)
+	}
+	if u := update.New(); u != nil && updates {
+		app.SetUpdater(a, u)
+		go u.Run(context.Background(), func() bool { return app.Unattended(a) })
+	}
+	fmt.Printf("Pi Desktop을 켰습니다 (%s). 브라우저에서 여세요 (이 주소는 남에게 주지 마세요):\n\n  %s\n\n끄려면 Ctrl+C. 진행 중인 대화는 꺼도 계속됩니다.\n", update.Version, address)
 	// Android stops programs whose app is not on the screen, unless Termux
 	// holds this lock.
 	try("termux-wake-lock")

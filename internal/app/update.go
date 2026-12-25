@@ -1,0 +1,53 @@
+package app
+
+import (
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/soulfactorx/pi-desktop-go/internal/protocol"
+	"github.com/soulfactorx/pi-desktop-go/internal/update"
+)
+
+// UpdateStatus is what a page needs to know of this program's releases.
+type UpdateStatus struct {
+	// Version runs now. A page that was loaded from another is out of date.
+	Version string `json:"version"`
+	// Ready is a newer one that was fetched and waits to be started.
+	Ready string `json:"ready,omitempty"`
+}
+
+// SetUpdater lets pages see and start the updates of u.
+func SetUpdater(a *App, u *update.Updater) { a.updater = u }
+
+func (a *App) UpdateStatus() UpdateStatus {
+	s := UpdateStatus{Version: update.Version}
+	if a.updater != nil {
+		s.Ready = a.updater.Ready()
+	}
+	return s
+}
+
+// ApplyUpdate starts the newer version in the place of this one. The page
+// sees by the version when it is there.
+func (a *App) ApplyUpdate() error {
+	if a.updater == nil {
+		return errors.New("이 앱은 스스로 업데이트하지 않습니다")
+	}
+	return a.updater.Apply()
+}
+
+// awayFor is how long nobody must have looked before the program updates by
+// itself. Less, and it could happen while a phone shows its photos to choose
+// from, and the page would load again without them.
+const awayFor = 5 * time.Minute
+
+// Unattended tells whether the program may be replaced unnoticed: nobody
+// looks, and no run is about to end or to ask something.
+func Unattended(a *App) bool {
+	if time.Since(time.UnixMilli(a.seen.Load())) < awayFor {
+		return false
+	}
+	list, err := ask[[]protocol.SessionSummary](a, "local", protocol.SessionList, nil, quick)
+	return err == nil && !slices.ContainsFunc(list, func(s protocol.SessionSummary) bool { return s.Busy })
+}

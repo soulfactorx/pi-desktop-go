@@ -128,7 +128,9 @@ export interface PiResponse {
   data?: unknown;
 }
 
-export const version = () => call<string>("Version");
+/** The version that runs, and a newer one that waits to be started. */
+export const updateStatus = () => call<{ version: string; ready?: string }>("UpdateStatus");
+export const applyUpdate = () => call<void>("ApplyUpdate");
 export const piStatus = (host: string) => call<PiStatus>("PiStatus", host);
 export const sessions = (host: string) => call<SessionSummary[]>("Sessions", host);
 export const openSession = (host: string, request: { cwd: string; sessionFile?: string; trust?: string }) =>

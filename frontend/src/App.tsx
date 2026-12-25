@@ -84,6 +84,42 @@ export function App() {
     return () => document.removeEventListener("visibilitychange", load);
   }, [files]);
 
+  // This page came from the version that ran then. Once another runs, it
+  // loads again; what was being written is kept (Composer).
+  const [version, setVersion] = useState<{ version: string; ready?: string }>();
+  const loaded = useRef<string>();
+  const checkVersion = useCallback(async () => {
+    const now = await bridge.updateStatus();
+    loaded.current ??= now.version;
+    if (loaded.current !== now.version) location.reload();
+    setVersion(now);
+  }, []);
+  useEffect(() => {
+    const look = () => void (document.hidden || checkVersion().catch(() => {}));
+    look();
+    const timer = setInterval(look, 60_000);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [checkVersion]);
+  const [updating, setUpdating] = useState(false);
+  const update = () =>
+    attempt(async () => {
+      setUpdating(true);
+      try {
+        await bridge.applyUpdate();
+        for (let i = 0; i < 30; i++) {
+          await new Promise((r) => setTimeout(r, 500));
+          await checkVersion().catch(() => {}); // away for a moment
+        }
+        throw new Error("새 버전이 뜨지 않았습니다. 서버를 다시 켜 보세요");
+      } finally {
+        setUpdating(false);
+      }
+    });
+
   const checkHost = useCallback(() => {
     bridge.piStatus(HOST).then(setStatus, () => setStatus(undefined));
     bridge.hostOutdated(HOST).then(setOutdated, () => {});
@@ -262,7 +298,12 @@ export function App() {
             {tested}
           </p>
         )}
-        {status?.pi && <footer title={status.pi.cliPath}>Pi {status.pi.version}</footer>}
+        {status?.pi && (
+          <footer title={status.pi.cliPath}>
+            Pi {status.pi.version}
+            {version && ` · 앱 ${version.version}`}
+          </footer>
+        )}
       </aside>
       <main>
         {problem && (
@@ -270,6 +311,14 @@ export function App() {
             <span>{problem}</span>
             <button className="ghost" aria-label="지우기" onClick={() => setProblem("")}>
               ×
+            </button>
+          </div>
+        )}
+        {version?.ready && (
+          <div className="banner">
+            <span>새 버전({version.ready})을 받았습니다. 대화는 끊기지 않습니다. 누르지 않아도, 5분 넘게 화면을 보지 않고 하던 작업이 없으면 스스로 바뀝니다.</span>
+            <button onClick={() => void update()} disabled={updating}>
+              {updating ? "업데이트 중…" : "업데이트"}
             </button>
           </div>
         )}

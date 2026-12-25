@@ -24,18 +24,17 @@ go run ./cmd/build -os windows -arch amd64  # Windows용은 어디서나 빌드�
 
 창 없이 데몬과 웹 화면만 켜는 `pi-desktop-server`를 씁니다. 같은 휴대폰의 브라우저로 봅니다.
 
-```sh
-go run ./cmd/build -server -os android -arch arm64   # PC에서 빌드. CI의 Artifacts에도 있습니다
-```
-
 Termux에서([GitHub나 F-Droid 판](https://github.com/termux/termux-app#installation)):
 
 ```sh
 pkg upgrade && pkg install nodejs-lts
 npm install -g --ignore-scripts @earendil-works/pi-coding-agent
-install -m 700 pi-desktop-server $PREFIX/bin/
+curl -fL https://github.com/soulfactorx/pi-desktop-go/releases/latest/download/pi-desktop-server-android-arm64.gz | gunzip > $PREFIX/bin/pi-desktop-server
+chmod 700 $PREFIX/bin/pi-desktop-server
 pi-desktop-server
 ```
+
+그 뒤로는 스스로 업데이트합니다. 한 시간마다 새 릴리스를 찾아 받아 두고, 화면에서 **업데이트**를 누르거나 5분 넘게 보지 않으면 바뀝니다. 대화와 터미널은 끊기지 않습니다. 바로 앞 버전은 `pi-desktop-server.old`로 남습니다. 끄려면 `-no-update`로 켜세요.
 
 처음에는 폴더를 열고 대화 메뉴의 "Pi 로그인"에서 모델에 로그인합니다.
 
@@ -61,6 +60,10 @@ scripts/conformance/run.sh <pi-desktop 폴더> internal/hostbin/bin/pi-desktop-h
 ```
 
 마지막 것은 pi-desktop의 데몬 테스트를 이 데몬에 그대로 돌립니다. 실제 Pi도 함께 시험합니다.
+
+## 릴리스
+
+`main`에 들어간 것은 CI의 화면 시험과 Termux 시험을 통과하면 저절로 `0.1.<실행 번호>`로 릴리스됩니다. 켜져 있는 서버들이 이것을 받아 갑니다. 데몬 프로그램은 코드가 바뀔 때만 달라집니다. 달라지면 사용자가 켜 둔 대화를 다시 시작해야 합니다.
 
 ## 데이터
 
