@@ -4,6 +4,9 @@
  * browser. Nothing else in the UI knows which of the two it runs in.
  */
 
+import { note } from "./report";
+import type { SessionBundleSummary, SessionExportPlan, SessionImportResult } from "../../agentkit/host-agent/src/transfer-types";
+
 /** Set in the address of the desktop's windows (main.go). */
 export const isDesktop = new URLSearchParams(location.search).has("desktop");
 
@@ -12,6 +15,15 @@ const runtime = isDesktop ? import("@wailsio/runtime") : undefined;
 const MODULE = "github.com/soulfactorx/pi-desktop-go/";
 
 async function call<T>(method: string, ...args: unknown[]): Promise<T> {
+  try {
+    return await ask<T>(method, args);
+  } catch (e) {
+    note(`${method}: ${e instanceof Error ? e.message : String(e)}`);
+    throw e;
+  }
+}
+
+async function ask<T>(method: string, args: unknown[]): Promise<T> {
   if (runtime) return native<T>(`${MODULE}internal/app.App.${method}`, args);
   const response = await fetch(`/api/call/${method}`, {
     method: "POST",
@@ -301,6 +313,7 @@ export const reconnect = (host: string) => call<void>("Reconnect", host);
 /** The version that runs, and a newer one that waits to be started. */
 export const updateStatus = () => call<{ version: string; ready?: string }>("UpdateStatus");
 export const applyUpdate = () => call<void>("ApplyUpdate");
+export const hostLog = (host: string) => call<string>("HostLog", host);
 export const piStatus = (host: string) => call<PiStatus>("PiStatus", host);
 export const piLatest = (host: string) => call<{ version: string }>("PiLatest", host);
 export const providers = (host: string) => call<Provider[]>("Providers", host);
@@ -359,6 +372,71 @@ export interface MateImported {
   servers: number;
 }
 export const mateImport = (host: string, look: boolean) => call<MateImported>("MateImport", host, look);
+/** What goes to another computer, and comes from one (Move.tsx) */
+export interface MovePacked {
+  id: string;
+  size: number;
+  name: string;
+  summary: SessionBundleSummary;
+}
+export interface MoveLook {
+  summary?: SessionBundleSummary;
+  /** A folder on that machine to put it in */
+  suggested?: string;
+  /** It asks for a password; the one given was not it */
+  locked?: boolean;
+  wrong?: boolean;
+}
+interface Piece {
+  id: string;
+  offset: number;
+  /** base64 */
+  data: string;
+}
+const PIECE = 1 << 20;
+export const movePlan = (host: string, path: string) => call<SessionExportPlan>("MovePlan", host, path);
+export const movePack = (host: string, what: { path: string; content: "all" | "text" | "none"; fullHistory: boolean; password: string }) => call<MovePacked>("MovePack", host, what);
+export const moveDrop = (host: string, id: string) => call<void>("MoveDrop", host, id);
+export const moveLook = (host: string, what: { id: string; password: string }) => call<MoveLook>("MoveLook", host, what);
+export const moveUnpack = (host: string, what: { id: string; password: string; to: string; space: Space }) => call<SessionImportResult>("MoveUnpack", host, what);
+
+/** Gives the file to the user, and tells where it is. */
+export async function moveOut(host: string, file: MovePacked, tell: (part: number) => void): Promise<string> {
+  try {
+    if (isDesktop) return await call<string>("MoveSave", host, file.id, file.name);
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    for (let offset = 0; offset < file.size; ) {
+      const { data } = await call<Piece>("MoveRead", host, file.id, offset);
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      if (bytes.length === 0) throw new Error("파일을 받다가 끊겼습니다");
+      parts.push(bytes);
+      offset += bytes.length;
+      tell(offset / file.size);
+    }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(parts, { type: "application/octet-stream" }));
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    return `브라우저의 다운로드 폴더의 ${file.name}`;
+  } finally {
+    void moveDrop(host, file.id).catch(() => {});
+  }
+}
+
+/** Sends a file of the user's to a machine. */
+export async function moveIn(host: string, file: File, tell: (part: number) => void): Promise<string> {
+  const id = await call<string>("MoveBegin", host);
+  for (let offset = 0; offset < file.size; offset += PIECE) {
+    const bytes = new Uint8Array(await file.slice(offset, offset + PIECE).arrayBuffer());
+    let text = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    await call<void>("MoveWrite", host, { id, offset, data: btoa(text) } satisfies Piece);
+    tell(Math.min(1, (offset + PIECE) / file.size));
+  }
+  return id;
+}
+
 /** What is left undefined is taken away: JSON would lose it */
 const plain = (args: unknown[]) => JSON.parse(JSON.stringify(args, (_key, value: unknown) => (value === undefined ? null : value))) as unknown[];
 export const mate = <T>(host: string, name: string, ...args: unknown[]) => call<T>("MateCall", host, { name, args: plain(args) });
@@ -389,6 +467,9 @@ export const pickFolder = isDesktop ? () => native<string>("main.Desktop.PickFol
 
 export const newWindow = isDesktop ? () => native<void>("main.Desktop.NewWindow", []) : () => Promise.resolve(void window.open(location.href));
 
+/** The web view's own developer tools. A browser has its own way to them. */
+export const inspect = isDesktop ? () => native<void>("main.Desktop.Inspect", []) : undefined;
+
 /** Opens a web address outside of the app. */
 export function openUrl(url: string): void {
   if (isDesktop) void native("main.Desktop.OpenURL", [url]).catch((e) => console.error(e));
@@ -397,10 +478,11 @@ export function openUrl(url: string): void {
 
 /**
  * Follows a session: its state and events, from the last one the page has.
- * A connection that breaks is made again from there. Returns how to stop.
+ * A connection that breaks is made again from there. after begins with what
+ * came after that event, if it is still there. Returns how to stop.
  */
-export function follow(host: string, session: string, onBatch: (batch: Batch) => void): () => void {
-  let last = 0;
+export function follow(host: string, session: string, onBatch: (batch: Batch) => void, after = 0): () => void {
+  let last = after;
   let stopped = false;
   let close = () => {};
   let timer: ReturnType<typeof setTimeout> | undefined;

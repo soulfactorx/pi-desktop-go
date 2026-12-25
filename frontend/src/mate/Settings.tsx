@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { McpServerView } from "../../../agentkit/isolation/src/mcp-presets";
-import type { TunableItem } from "../../../agentkit/kit/src/tunables-core";
 import type { MateConfig } from "../../../agentkit/runner/src/types";
+import { Numbers } from "../agent/Numbers";
 import { Sure } from "../agent/parts";
 import { at, describeGrant } from "./labels";
 import { ModelSelect } from "./ModelSelect";
@@ -12,7 +12,7 @@ export function Settings({ mate }: { mate: Mate }) {
   const { call, run, busy, now } = mate;
   const { config } = now;
   const [servers, setServers] = useState<McpServerView[]>([]);
-  const [tunables, setTunables] = useState<TunableItem[]>();
+  const [numbers, setNumbers] = useState(false);
   useEffect(() => void call<McpServerView[]>("mcpList").then(setServers, () => {}), [call]);
   const save = (part: Partial<MateConfig>) => void run(() => call("saveConfig", part));
   const flip = (list: string[], name: string) => (list.includes(name) ? list.filter((n) => n !== name) : [...list, name]);
@@ -69,16 +69,9 @@ export function Settings({ mate }: { mate: Mate }) {
           </div>
         </details>
       )}
-      <details onToggle={(e) => e.currentTarget.open && !tunables && void run(async () => setTunables(await call<TunableItem[]>("tunablesList")))}>
+      <details onToggle={(e) => e.currentTarget.open && setNumbers(true)}>
         <summary>세부 수치와 프롬프트</summary>
-        {tunables
-          ?.filter((t) => !t.locked)
-          .map((t) => (
-            <Tunable key={`${t.id}${t.value}`} item={t} busy={busy} onSave={(value) => void run(async () => {
-              const changed = await call<TunableItem>("tunableSet", t.id, value);
-              setTunables((all) => all?.map((o) => (o.id === t.id ? changed : o)));
-            })} />
-          ))}
+        {numbers && <Numbers host={mate.host} of="mate" />}
       </details>
       <p className="hint">Mate의 데이터: {now.home}</p>
     </div>
@@ -103,34 +96,5 @@ function Amount(props: { label: string; value: number; busy: boolean; onSave: (v
         </span>
       </label>
     </form>
-  );
-}
-
-function Tunable({ item, busy, onSave }: { item: TunableItem; busy: boolean; onSave: (value: string | number | null) => void }) {
-  const [text, setText] = useState(String(item.value));
-  return (
-    <details>
-      <summary>
-        {item.group} · {item.label}
-        {item.overridden && " (바꿈)"}
-      </summary>
-      <p className="hint">{item.purpose}</p>
-      {item.problem && <p className="problem">{item.problem}</p>}
-      {item.kind === "number" ? (
-        <input type="number" aria-label={item.label} step="any" min={item.min} max={item.max} value={text} onChange={(e) => setText(e.target.value)} />
-      ) : (
-        <textarea aria-label={item.label} rows={8} value={text} onChange={(e) => setText(e.target.value)} />
-      )}
-      <div className="actions">
-        {item.overridden && (
-          <button disabled={busy} onClick={() => onSave(null)}>
-            처음 값으로
-          </button>
-        )}
-        <button className="primary" disabled={busy || text === String(item.value)} onClick={() => onSave(item.kind === "number" ? Number(text) : text)}>
-          저장
-        </button>
-      </div>
-    </details>
   );
 }

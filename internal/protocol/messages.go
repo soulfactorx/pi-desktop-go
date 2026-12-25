@@ -9,6 +9,7 @@ const Version = 1
 // come with the features that need them (docs/DESIGN.md).
 const (
 	HostInfoMethod     = "host.info"
+	HostLog            = "host.log"
 	PiLocateMethod     = "pi.locate"
 	PiStatusMethod     = "pi.status"
 	PiLatestMethod     = "pi.latest"
@@ -27,6 +28,14 @@ const (
 	AgentImportMethod  = "agent.import"
 	MateCallMethod     = "mate.call"
 	MateImportMethod   = "mate.import"
+	MovePlanMethod     = "move.plan"
+	MovePackMethod     = "move.pack"
+	MoveBeginMethod    = "move.begin"
+	MoveReadMethod     = "move.read"
+	MoveWriteMethod    = "move.write"
+	MoveDropMethod     = "move.drop"
+	MoveLookMethod     = "move.look"
+	MoveUnpackMethod   = "move.unpack"
 	SessionOpen        = "session.open"
 	SessionList        = "session.list"
 	SessionAttach      = "session.attach"
@@ -358,6 +367,39 @@ type PiLatest struct {
 // AgentImport asks for the agent's data, or Mate's, of Pi Desktop from before this app.
 type AgentImport struct {
 	Look bool `json:"look"` // only count what there is
+}
+
+// MovePack asks for a conversation as a file for another computer, or with
+// move.plan for what could be in it.
+type MovePack struct {
+	Path        string `json:"path"`
+	Content     string `json:"content"` // of its folder: all, text (files), or none
+	FullHistory bool   `json:"fullHistory"`
+	Password    string `json:"password,omitempty"`
+}
+
+// MovePacked is the file that was made; move.read gives what is in it.
+type MovePacked struct {
+	ID      string          `json:"id"`
+	Size    int64           `json:"size"`
+	Name    string          `json:"name"`
+	Summary json.RawMessage `json:"summary"` // agentkit's SessionBundleSummary
+}
+
+// MovePiece is a part of such a file. One without data is after its end.
+type MovePiece struct {
+	ID     string `json:"id"`
+	Offset int64  `json:"offset"`
+	Data   []byte `json:"data"`
+}
+
+// MoveUnpack asks what is in a file, or with move.unpack to put it in the
+// folder To and its conversation among those of a workspace.
+type MoveUnpack struct {
+	ID       string `json:"id"`
+	Password string `json:"password,omitempty"`
+	To       string `json:"to,omitempty"`
+	Space    string `json:"space,omitempty"`
 }
 
 // MateImported is how much was missing here and copied.

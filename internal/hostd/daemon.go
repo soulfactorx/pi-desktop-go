@@ -1,6 +1,7 @@
 package hostd
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -167,6 +168,15 @@ func (d *daemon) logf(format string, args ...any) {
 	fmt.Fprintf(d.log, "%s %s\n", time.Now().Format("2006-01-02 15:04:05.000"), fmt.Sprintf(format, args...))
 }
 
+// logTail is the end of the log, in whole lines, for a report of a problem.
+func logTail() (string, error) {
+	b, err := os.ReadFile(filepath.Join(runDir(), "agentd.log"))
+	if from := len(b) - 6<<10; from > 0 {
+		_, b, _ = bytes.Cut(b[from:], []byte("\n"))
+	}
+	return string(b), err
+}
+
 func (d *daemon) serve(conn net.Conn) {
 	if err := serverHandshake(conn, d.token); err != nil {
 		d.logf("연결 거절: %v", err)
@@ -242,6 +252,7 @@ func (d *daemon) handle(c *client) {
 		return protocol.HostInfo{ProtocolVersion: protocol.Version, AgentVersion: Version, AgentBuild: d.build,
 			Platform: platform(), Arch: arch(), PID: os.Getpid(), HomeDir: userHome()}, nil
 	})
+	h(protocol.HostLog, func(json.RawMessage) (any, error) { return logTail() })
 	h(protocol.PiLocateMethod, params(func(p struct {
 		PiCliPath string `json:"piCliPath"`
 	}) (any, error) {
@@ -262,6 +273,28 @@ func (d *daemon) handle(c *client) {
 	}))
 	h(protocol.MateImportMethod, params(func(p protocol.AgentImport) (any, error) {
 		return protocol.Later(func() (any, error) { return d.mate.copyOld(p.Look) }), nil
+	}))
+	h(protocol.MovePlanMethod, params(func(p protocol.MovePack) (any, error) {
+		return protocol.Later(func() (any, error) { return runMove("plan", map[string]any{"path": p.Path}) }), nil
+	}))
+	h(protocol.MovePackMethod, params(func(p protocol.MovePack) (any, error) {
+		return protocol.Later(func() (any, error) { return movePack(p) }), nil
+	}))
+	h(protocol.MoveBeginMethod, func(json.RawMessage) (any, error) { return newMove() })
+	h(protocol.MoveReadMethod, params(moveRead))
+	h(protocol.MoveWriteMethod, params(moveWrite))
+	h(protocol.MoveDropMethod, params(func(p protocol.MovePiece) (any, error) {
+		file, err := moveFile(p.ID)
+		if err == nil {
+			_ = os.Remove(file)
+		}
+		return nil, err
+	}))
+	h(protocol.MoveLookMethod, params(func(p protocol.MoveUnpack) (any, error) {
+		return protocol.Later(func() (any, error) { return moveLook(p) }), nil
+	}))
+	h(protocol.MoveUnpackMethod, params(func(p protocol.MoveUnpack) (any, error) {
+		return protocol.Later(func() (any, error) { return moveUnpack(p) }), nil
 	}))
 	h(protocol.AgentTasksMethod, func(json.RawMessage) (any, error) {
 		return append(d.scheduler.tasks(), d.mate.notes()...), nil

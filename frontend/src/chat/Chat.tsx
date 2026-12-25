@@ -9,6 +9,7 @@ import { Composer } from "./Composer";
 import { parse } from "./input";
 import type { Picture } from "./images";
 import { Markdown } from "./Markdown";
+import { Events } from "./Events";
 import { ModelPicker } from "./ModelPicker";
 import { TreePanel } from "./TreePanel";
 import { useInfo } from "./useInfo";
@@ -30,6 +31,8 @@ export function Chat(props: {
   onTerminal: (kind: "shell" | "pi", cwd: string) => void;
   /** The title may be another one now */
   onChanged: () => void;
+  /** To another computer, as a file */
+  onMove: (sessionFile: string) => void;
   onBack: () => void;
 }) {
   const { host, session } = props;
@@ -41,7 +44,7 @@ export function Chat(props: {
   known.current = props.summary ?? known.current ?? state?.session;
   const { cwd = "", sessionFile: file, title } = known.current ?? {};
   const { info, refresh, rereadModels } = useInfo(host, session, `${chat.running} ${snapshots} ${state?.online}`);
-  const [panel, setPanel] = useState<"model" | "tree" | "name">();
+  const [panel, setPanel] = useState<"model" | "tree" | "name" | "events">();
   const [fill, setFill] = useState<{ text: string }>();
 
   const list = useRef<HTMLDivElement>(null);
@@ -130,7 +133,9 @@ export function Chat(props: {
               { label: "같은 폴더에서 새 대화", run: () => void props.onOpen(cwd), disabled: !cwd },
               { label: "이 폴더에서 터미널", run: () => props.onTerminal("shell", cwd), disabled: !cwd },
               { label: "Pi 화면 (터미널)", run: () => props.onTerminal("pi", cwd), disabled: !cwd },
+              { label: "다른 컴퓨터로 옮기기", run: () => props.onMove(file!), disabled: !file || readOnly || chat.running || chat.items.length === 0 },
               { label: "Pi 다시 시작", run: () => void run(props.onRestart(session, cwd, file)), disabled: !cwd || readOnly || chat.running },
+              { label: "Pi가 보낸 것 (개발자용)", run: () => setPanel("events") },
             ]}
           />
         )}
@@ -249,6 +254,7 @@ export function Chat(props: {
           onClose={() => setPanel(undefined)}
         />
       )}
+      {panel === "events" && <Events host={host} session={session} last={chat.lastSeq} onClose={() => setPanel(undefined)} />}
       {panel === "tree" && (
         <TreePanel
           host={host}
