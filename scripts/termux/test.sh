@@ -5,6 +5,8 @@
 set -eu
 dir=$1
 if [ -n "${TERMUX_TEST_INSTALL-1}" ]; then
+	# The main mirror: pkg would pick any, one that is just being filled too.
+	ln -sfn "$PREFIX/etc/termux/mirrors/default" "$PREFIX/etc/termux/chosen_mirrors"
 	yes | pkg upgrade -y >/dev/null 2>&1 || true
 	pkg install -y nodejs-lts curl >/dev/null
 	npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent
