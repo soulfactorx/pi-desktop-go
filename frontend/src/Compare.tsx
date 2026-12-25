@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import * as bridge from "./bridge";
 import type { HostEntry } from "./bridge";
-import { missingPackages, placeThere, serverDifferences, serverFor, settingDifferences, withServerOf } from "./compare";
+import { missingPackages, placeThere, serverDifferences, serverFor, settingDifferences, withServerOf } from "./differences";
 import { inFolder, isObject, type Json } from "./json";
 import { changeJson, readJson } from "./json-file";
 import { KINDS } from "./Resources";

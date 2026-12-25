@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Resource } from "./bridge";
-import { missingPackages, placeThere, serverDifferences, serverFor, settingDifferences, withServerOf } from "./compare";
+import { missingPackages, placeThere, serverDifferences, serverFor, settingDifferences, withServerOf } from "./differences";
 
 test("settings are compared whatever their order, without those of one machine alone", () => {
   expect(settingDifferences({ a: { x: 1, y: 2 }, b: 1, shellPath: "/z", packages: ["npm:x"] }, { a: { y: 2, x: 1 }, b: 2 })).toEqual([{ key: "b", mine: 1, theirs: 2 }]);
