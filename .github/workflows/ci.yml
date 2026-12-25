@@ -41,6 +41,7 @@ jobs:
         run: go vet ./... && go test ./...
       - name: A Linux inside Windows
         if: runner.os == 'Windows'
+        timeout-minutes: 10 # its download hung once
         shell: pwsh
         run: |
           $env:WSL_UTF8 = "1"
