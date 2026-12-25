@@ -28,6 +28,7 @@ type Host struct {
 	mu       sync.Mutex
 	peer     *protocol.Peer
 	info     protocol.HostInfo
+	outdated bool // the daemon is another build than ours, kept for its work
 	sessions map[string]*Session
 	retrying bool
 	closed   bool
@@ -62,13 +63,8 @@ func (h *Host) connect(ctx context.Context) (*protocol.Peer, error) {
 	// conversations: those would end with it.
 	if want != "" && info.AgentBuild != want {
 		var st protocol.DaemonStatus
-		if err := peer.Call(ctx, protocol.DaemonStatusMethod, nil, &st); err == nil && !anyRunning(st.Sessions) && st.Clients <= 1 {
-			_ = peer.Call(ctx, protocol.DaemonShutdown, nil, nil)
-			select {
-			case <-peer.Done():
-			case <-time.After(5 * time.Second):
-			}
-			peer.Close()
+		if err := peer.Call(ctx, protocol.DaemonStatusMethod, nil, &st); err == nil && !anyRunning(st.Sessions) && st.Terminals == 0 && st.Clients <= 1 {
+			shutdown(ctx, peer)
 			if peer, info, _, err = h.dial(ctx); err != nil {
 				return nil, err
 			}
@@ -76,7 +72,7 @@ func (h *Host) connect(ctx context.Context) (*protocol.Peer, error) {
 	}
 
 	h.mu.Lock()
-	h.peer, h.info = peer, info
+	h.peer, h.info, h.outdated = peer, info, want != "" && info.AgentBuild != want
 	sessions := h.followed()
 	h.mu.Unlock()
 	for _, s := range sessions {
@@ -85,7 +81,9 @@ func (h *Host) connect(ctx context.Context) (*protocol.Peer, error) {
 	go func() {
 		<-peer.Done()
 		h.mu.Lock()
-		h.peer = nil
+		if h.peer == peer { // not when Restart has a new one
+			h.peer = nil
+		}
 		sessions := h.followed()
 		h.mu.Unlock()
 		for _, s := range sessions {
@@ -94,6 +92,41 @@ func (h *Host) connect(ctx context.Context) (*protocol.Peer, error) {
 		h.retry()
 	}()
 	return peer, nil
+}
+
+func shutdown(ctx context.Context, peer *protocol.Peer) {
+	_ = peer.Call(ctx, protocol.DaemonShutdown, nil, nil)
+	select {
+	case <-peer.Done():
+	case <-time.After(10 * time.Second):
+	}
+	peer.Close()
+}
+
+// Outdated tells whether the daemon is of another version than the app.
+func (h *Host) Outdated(ctx context.Context) (bool, error) {
+	if _, err := h.connect(ctx); err != nil {
+		return false, err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.outdated, nil
+}
+
+// Restart ends the daemon, and with it what it runs, and starts a new one.
+func (h *Host) Restart(ctx context.Context) error {
+	peer, err := h.connect(ctx)
+	if err != nil {
+		return err
+	}
+	shutdown(ctx, peer)
+	h.mu.Lock()
+	if h.peer == peer {
+		h.peer = nil
+	}
+	h.mu.Unlock()
+	_, err = h.connect(ctx)
+	return err
 }
 
 func anyRunning(list []protocol.SessionSummary) bool {

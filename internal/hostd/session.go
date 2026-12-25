@@ -1,6 +1,8 @@
 package hostd
 
 import (
+	"bytes"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,6 +75,9 @@ func (s *session) start(p protocol.OpenParams, pi *protocol.PiLocation, node nod
 	s.piVer, s.file, s.started = pi.Version, p.SessionFile, time.Now()
 
 	args := append(caArgs(node.version), pi.CliPath, "--mode", "rpc")
+	if file := extensionFile(); file != "" {
+		args = append(args, "-e", file)
+	}
 	args = append(args, p.PiArgs...)
 	switch p.Trust {
 	case "yes":
@@ -112,6 +117,25 @@ func (s *session) start(p protocol.OpenParams, pi *protocol.PiLocation, node nod
 	s.mu.Unlock()
 	go s.watchDiagnostics()
 	return nil
+}
+
+//go:embed pi-extension.ts
+var extension []byte
+
+var writingExtension sync.Mutex
+
+// extensionFile is where Pi reads our extension from. Without it a
+// conversation works all the same, but for moving in its tree.
+func extensionFile() string {
+	writingExtension.Lock()
+	defer writingExtension.Unlock()
+	file := filepath.Join(Home(), "pi-desktop-extension.ts")
+	if b, err := os.ReadFile(file); err != nil || !bytes.Equal(b, extension) {
+		if os.WriteFile(file, extension, 0o600) != nil {
+			return ""
+		}
+	}
+	return file
 }
 
 type piState struct {

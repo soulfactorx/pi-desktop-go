@@ -16,3 +16,6 @@ func exitOf(st *os.ProcessState) (*int, *string) {
 	c := st.ExitCode()
 	return &c, nil
 }
+
+// hangUp tells a terminal's programs that it is gone.
+func hangUp(p *os.Process) { _ = syscall.Kill(-p.Pid, syscall.SIGHUP) }

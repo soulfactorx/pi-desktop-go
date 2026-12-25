@@ -41,6 +41,10 @@ type daemon struct {
 	stop    chan string // why
 	stopped sync.Once
 
+	history   history
+	search    search
+	terminals terminals
+
 	// Locked before a session's own lock, never after it.
 	mu       sync.Mutex
 	clients  map[*client]bool
@@ -65,6 +69,7 @@ func RunDaemon() error {
 	defer l.Close()
 	d := &daemon{token: random(32), build: Build(), started: time.Now(), idle: idleShutdown, stop: make(chan string, 1),
 		clients: map[*client]bool{}, sessions: map[string]*session{}}
+	d.terminals.ended = d.checkIdle
 	if ms, err := strconv.Atoi(os.Getenv("PI_DESKTOP_IDLE_SHUTDOWN_MS")); err == nil && ms > 0 {
 		d.idle = time.Duration(ms) * time.Millisecond
 	}
@@ -109,6 +114,7 @@ func RunDaemon() error {
 	}
 	d.mu.Unlock()
 	var wg sync.WaitGroup
+	wg.Go(d.terminals.stop)
 	for _, s := range sessions {
 		wg.Go(s.pi.stop)
 	}
@@ -189,7 +195,7 @@ func (d *daemon) checkIdle() {
 }
 
 func (d *daemon) isIdle() bool {
-	if len(d.clients) > 0 {
+	if len(d.clients) > 0 || d.terminals.count() > 0 {
 		return false
 	}
 	for _, s := range d.sessions {
@@ -304,12 +310,23 @@ func (d *daemon) handle(c *client) {
 	h(protocol.FsListDir, params(func(p protocol.ListDirParams) (any, error) {
 		return protocol.Later(func() (any, error) { return listDir(p.Path) }), nil
 	}))
+	h(protocol.FsSearch, params(func(p protocol.SearchParams) (any, error) {
+		return protocol.Later(func() (any, error) { return d.search.find(p) }), nil
+	}))
+	h(protocol.SessionHistory, params(func(p protocol.HistoryParams) (any, error) {
+		return protocol.Later(func() (any, error) { return d.history.list(p), nil }), nil
+	}))
+	h(protocol.TrustGet, params(func(p protocol.TrustSetParams) (any, error) { return projectTrust(p.Cwd) }))
+	h(protocol.TrustSet, params(func(p protocol.TrustSetParams) (any, error) {
+		return protocol.Later(func() (any, error) { return setProjectTrust(p.Cwd, p.Decision) }), nil
+	}))
+	d.terminals.handle(h)
 	h(protocol.DaemonStatusMethod, func(json.RawMessage) (any, error) {
 		d.mu.Lock()
 		n := len(d.clients)
 		d.mu.Unlock()
 		return protocol.DaemonStatus{PID: os.Getpid(), AgentVersion: Version, AgentBuild: d.build, StartedAt: d.started.UnixMilli(),
-			Clients: n, Sessions: d.summaries(), IdleShutdownMs: d.idle.Milliseconds()}, nil
+			Clients: n, Sessions: d.summaries(), Terminals: d.terminals.count(), IdleShutdownMs: d.idle.Milliseconds()}, nil
 	})
 	h(protocol.DaemonShutdown, func(json.RawMessage) (any, error) {
 		d.quit("종료 요청")

@@ -146,3 +146,72 @@ func (a *App) CloseSession(host, session string) error {
 func (a *App) ListDir(host, path string) (protocol.ListDirResult, error) {
 	return ask[protocol.ListDirResult](a, host, protocol.FsListDir, protocol.ListDirParams{Path: path}, quick)
 }
+
+// History lists the conversations Pi has saved, the latest first.
+func (a *App) History(host string) ([]protocol.StoredSession, error) {
+	return ask[[]protocol.StoredSession](a, host, protocol.SessionHistory, protocol.HistoryParams{Limit: 500}, time.Minute)
+}
+
+// SearchFiles finds files under a folder, for @ in the composer.
+func (a *App) SearchFiles(host, cwd, query string) (protocol.SearchResult, error) {
+	return ask[protocol.SearchResult](a, host, protocol.FsSearch, protocol.SearchParams{Cwd: cwd, Query: query}, quick)
+}
+
+// Trust tells whether Pi may load what a project's folder brings.
+func (a *App) Trust(host, cwd string) (protocol.ProjectTrust, error) {
+	return ask[protocol.ProjectTrust](a, host, protocol.TrustGet, protocol.TrustSetParams{Cwd: cwd}, quick)
+}
+
+func (a *App) SetTrust(host, cwd string, trusted bool) (protocol.ProjectTrust, error) {
+	return ask[protocol.ProjectTrust](a, host, protocol.TrustSet, protocol.TrustSetParams{Cwd: cwd, Decision: &trusted}, quick)
+}
+
+// HostOutdated tells that the daemon is still the one from before the app
+// was updated: it holds conversations, and those would end with it.
+func (a *App) HostOutdated(host string) (bool, error) {
+	h, err := a.host(host)
+	if err != nil {
+		return false, err
+	}
+	return h.Outdated(context.Background())
+}
+
+// RestartHost ends the daemon with all it runs and starts the app's own.
+func (a *App) RestartHost(host string) error {
+	h, err := a.host(host)
+	if err != nil {
+		return err
+	}
+	return h.Restart(context.Background())
+}
+
+// Terminals lists the open terminals.
+func (a *App) Terminals(host string) ([]protocol.Terminal, error) {
+	return ask[[]protocol.Terminal](a, host, protocol.TerminalList, nil, quick)
+}
+
+// OpenTerminal starts a shell, or Pi's own screen, in a folder.
+func (a *App) OpenTerminal(host string, r protocol.TerminalOpen) (protocol.Terminal, error) {
+	return ask[protocol.Terminal](a, host, protocol.TerminalOpenMethod, r, quick)
+}
+
+// ReadTerminal gives what a terminal printed after a place. When that is
+// nothing yet it waits a while for more.
+func (a *App) ReadTerminal(host, id string, after int64) (protocol.TerminalOutput, error) {
+	return ask[protocol.TerminalOutput](a, host, protocol.TerminalReadMethod, protocol.TerminalRead{ID: id, After: after}, time.Minute)
+}
+
+func (a *App) WriteTerminal(host, id, data string) error {
+	_, err := ask[any](a, host, protocol.TerminalWriteMethod, protocol.TerminalWrite{ID: id, Data: data}, quick)
+	return err
+}
+
+func (a *App) ResizeTerminal(host, id string, cols, rows int) error {
+	_, err := ask[any](a, host, protocol.TerminalResizeMethod, protocol.TerminalResize{ID: id, Cols: cols, Rows: rows}, quick)
+	return err
+}
+
+func (a *App) CloseTerminal(host, id string) error {
+	_, err := ask[any](a, host, protocol.TerminalClose, protocol.TerminalRead{ID: id}, quick)
+	return err
+}

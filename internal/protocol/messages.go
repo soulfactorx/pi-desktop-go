@@ -19,9 +19,21 @@ const (
 	SessionClose       = "session.close"
 	SessionClaimWriter = "session.claimWriter"
 	SessionSnapshot    = "session.snapshot" // not in pi-desktop
+	SessionHistory     = "session.history"
 	FsListDir          = "fs.listDir"
+	FsSearch           = "fs.search"
+	TrustGet           = "trust.get"
+	TrustSet           = "trust.set"
 	DaemonStatusMethod = "daemon.status"
 	DaemonShutdown     = "daemon.shutdown"
+
+	// Not in pi-desktop: there the terminals belong to the app.
+	TerminalOpenMethod   = "terminal.open"
+	TerminalList         = "terminal.list"
+	TerminalReadMethod   = "terminal.read"
+	TerminalWriteMethod  = "terminal.write"
+	TerminalResizeMethod = "terminal.resize"
+	TerminalClose        = "terminal.close"
 )
 
 // What the daemon tells by itself.
@@ -201,5 +213,93 @@ type DaemonStatus struct {
 	StartedAt      int64            `json:"startedAt"`
 	Clients        int              `json:"clients"`
 	Sessions       []SessionSummary `json:"sessions"`
+	Terminals      int              `json:"terminals"` // still running
 	IdleShutdownMs int64            `json:"idleShutdownMs"`
+}
+
+// HistoryParams asks for the saved conversations, the latest first; without
+// Cwd those of every folder.
+type HistoryParams struct {
+	Cwd        string `json:"cwd,omitempty"`
+	SessionDir string `json:"sessionDir,omitempty"`
+	Limit      int    `json:"limit,omitempty"`
+}
+
+// StoredSession is a conversation in a file of Pi's.
+type StoredSession struct {
+	Path              string `json:"path"`
+	ID                string `json:"id"`
+	Cwd               string `json:"cwd"`
+	Name              string `json:"name,omitempty"`
+	ParentSessionPath string `json:"parentSessionPath,omitempty"` // forked from it
+	Created           int64  `json:"created"`
+	Modified          int64  `json:"modified"`
+	MessageCount      int    `json:"messageCount"`
+	FirstMessage      string `json:"firstMessage"`
+	CwdMissing        bool   `json:"cwdMissing,omitempty"` // the folder is gone: Pi can't open it
+}
+
+type SearchParams struct {
+	Cwd   string `json:"cwd"`
+	Query string `json:"query"`
+	Limit int    `json:"limit,omitempty"`
+}
+
+type SearchResult struct {
+	Files     []string `json:"files"` // relative to Cwd, with "/"; folders end with one
+	Truncated bool     `json:"truncated"`
+}
+
+// ProjectTrust is whether Pi may load what a folder's .pi has.
+type ProjectTrust struct {
+	Cwd       string `json:"cwd"`
+	Required  bool   `json:"required"` // there is something to load
+	Saved     *bool  `json:"saved"`
+	Default   string `json:"defaultProjectTrust"` // ask, always, never
+	Effective string `json:"effective"`           // trusted, untrusted, ask
+}
+
+type TrustSetParams struct {
+	Cwd      string `json:"cwd"`
+	Decision *bool  `json:"decision"`
+}
+
+type Terminal struct {
+	ID        string `json:"id"`
+	Cwd       string `json:"cwd"`
+	Kind      string `json:"kind"` // shell, pi
+	StartedAt int64  `json:"startedAt"`
+	Ended     bool   `json:"ended"`
+}
+
+type TerminalOpen struct {
+	Cwd  string `json:"cwd"`
+	Kind string `json:"kind"`
+	Cols int    `json:"cols"`
+	Rows int    `json:"rows"`
+}
+
+type TerminalRead struct {
+	ID    string `json:"id"`
+	After int64  `json:"after"`
+}
+
+type TerminalOutput struct {
+	Data []byte `json:"data"`
+	Next int64  `json:"next"` // where the next read goes on
+	// Cut: what was asked for is no longer kept; Data begins later.
+	Cut      bool `json:"cut"`
+	Ended    bool `json:"ended"`
+	ExitCode int  `json:"exitCode"`
+}
+
+type TerminalWrite struct {
+	ID   string `json:"id"`
+	Data string `json:"data"`
+}
+
+type TerminalResize struct {
+	ID   string `json:"id"`
+	Cols int    `json:"cols"`
+	Rows int    `json:"rows"`
 }
