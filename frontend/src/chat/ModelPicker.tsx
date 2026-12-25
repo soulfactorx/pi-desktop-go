@@ -20,6 +20,8 @@ export function ModelPicker(props: {
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
   const [problem, setProblem] = useState("");
+  /** Enter was pressed before the models came */
+  const [early, setEarly] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const recent = useMemo(recentModels, []);
 
@@ -47,6 +49,11 @@ export function ModelPicker(props: {
       setProblem(message(e));
     }
   };
+  useEffect(() => {
+    if (!early || !models) return;
+    setEarly(false);
+    if (rows[at]) void choose(rows[at]);
+  });
   useEffect(() => list.current?.querySelector(".at")?.scrollIntoView({ block: "nearest" }), [at]);
 
   let index = -1;
@@ -60,6 +67,7 @@ export function ModelPicker(props: {
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
+          setEarly(false);
           setAt(0);
         }}
         onKeyDown={(e) => {
@@ -68,9 +76,10 @@ export function ModelPicker(props: {
           if (step) {
             e.preventDefault();
             setAt((at + step + rows.length) % Math.max(1, rows.length));
-          } else if (e.key === "Enter" && rows[at]) {
+          } else if (e.key === "Enter") {
             e.preventDefault();
-            void choose(rows[at]);
+            if (!models) setEarly(true);
+            else if (rows[at]) void choose(rows[at]);
           }
         }}
       />

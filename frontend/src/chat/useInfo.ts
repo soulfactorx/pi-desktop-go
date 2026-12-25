@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { send } from "../bridge";
 
 /** What is used of Pi's Model object */
@@ -34,7 +34,10 @@ export interface Info {
  */
 export function useInfo(host: string, session: string, again: unknown) {
   const [info, setInfo] = useState<Info>({ loaded: false, levels: [], commands: [] });
+  const latest = useRef(0);
   const refresh = useCallback(async () => {
+    // An answer asked for earlier can arrive later; it must not undo a newer one.
+    const mine = ++latest.current;
     const ask = <T,>(type: string) => send(host, session, { type }) as Promise<T>;
     try {
       const [state, levels, stats, commands] = await Promise.all([
@@ -43,6 +46,7 @@ export function useInfo(host: string, session: string, again: unknown) {
         ask<{ cost?: number; contextUsage?: Info["context"] }>("get_session_stats"),
         ask<{ commands?: PiCommand[] }>("get_commands"),
       ]);
+      if (mine !== latest.current) return;
       setInfo({
         loaded: true,
         model: state.model,

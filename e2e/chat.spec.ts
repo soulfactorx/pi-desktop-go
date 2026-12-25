@@ -185,6 +185,33 @@ test("모델과 생각 수준을 고르고, 사용량을 보인다", async ({ pa
   await expect(page.getByLabel("생각 수준")).toHaveValue("high");
 });
 
+test("모델 목록이 늦게 와도, 그 전에 누른 Enter가 모델을 고른다", async ({ page }) => {
+  await openFolder(page);
+  const picked = page.getByRole("button", { name: "모델 고르기" });
+  await expect(picked).toContainText("모델 하나");
+  // The first answers are late: the models, and a state from before the choice.
+  const late = new Map([["get_available_models", 1000], ["get_state", 3000]]);
+  let stale: Promise<void> | undefined;
+  await page.route("**/api/call/**", async (route) => {
+    const type = [...late.keys()].find((t) => route.request().postData()?.includes(t));
+    if (!type) return route.continue();
+    const wait = late.get(type)!;
+    late.delete(type);
+    const response = await route.fetch();
+    const answer = new Promise((done) => setTimeout(done, wait)).then(() => route.fulfill({ response }));
+    if (type === "get_state") stale = answer;
+    await answer;
+  });
+  await say(page, "/model");
+  await page.getByLabel("모델 찾기").fill("둘");
+  await page.getByLabel("모델 찾기").press("Enter");
+  await expect(picked).toContainText("모델 둘");
+  await expect.poll(() => stale !== undefined).toBe(true);
+  await stale;
+  await page.waitForTimeout(200);
+  await expect(picked).toContainText("모델 둘");
+});
+
 test("앞의 질문부터 다시 하고, 새 대화로 나눈다", async ({ page, context }) => {
   await openFolder(page);
   for (const text of ["하나", "둘"]) {
