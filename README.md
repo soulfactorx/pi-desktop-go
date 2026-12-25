@@ -20,6 +20,17 @@ go run ./cmd/build                          # build/bin/pi-desktop
 go run ./cmd/build -os windows -arch amd64  # Windows용은 어디서나 빌드됩니다
 ```
 
+### Linux
+
+Ubuntu 24.04, Fedora 40, Arch(CachyOS)처럼 GTK 4.14 이상과 WebKitGTK 6.0이 있는 x86-64 리눅스에서 씁니다. Arch 계열은 `sudo pacman -S --needed gtk4 webkitgtk-6.0`, Ubuntu는 `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`로 갖춥니다.
+
+```sh
+curl -fL https://github.com/soulfactorx/pi-desktop-go/releases/latest/download/pi-desktop-linux-amd64.gz | gunzip > pi-desktop
+chmod +x pi-desktop && ./pi-desktop -install
+```
+
+`~/.local/bin/pi-desktop`에 두고 메뉴에 넣습니다. 새 릴리스가 나오면 화면에 **업데이트**가 나오고, 누르면 바뀝니다.
+
 ### Android (Termux)
 
 창 없이 데몬과 웹 화면만 켜는 `pi-desktop-server`를 씁니다. 같은 휴대폰의 브라우저로 봅니다.

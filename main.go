@@ -7,10 +7,13 @@ import (
 	"context"
 	_ "embed"
 	"errors"
+	"flag"
 	"fmt"
 	"io/fs"
 	"log"
 	"net/url"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"sync"
@@ -23,15 +26,67 @@ import (
 	"github.com/soulfactorx/pi-desktop-go/frontend"
 	"github.com/soulfactorx/pi-desktop-go/internal/app"
 	"github.com/soulfactorx/pi-desktop-go/internal/desktop"
+	"github.com/soulfactorx/pi-desktop-go/internal/hostbin"
 	"github.com/soulfactorx/pi-desktop-go/internal/hostd"
 	"github.com/soulfactorx/pi-desktop-go/internal/hosts"
+	"github.com/soulfactorx/pi-desktop-go/internal/update"
 	"github.com/soulfactorx/pi-desktop-go/internal/webserver"
 )
 
 //go:embed build/icon.png
 var icon []byte
 
+//go:embed build/icon.svg
+var drawing []byte
+
 func main() {
+	install := flag.Bool("install", false, "이 프로그램을 ~/.local/bin에 두고 메뉴에 넣는다 (Linux)")
+	version := flag.Bool("version", false, "버전을 보인다")
+	check := flag.Bool("check", false, "이 기기에서 돌 수 있는지 보고 버전을 보인다")
+	flag.Parse()
+	err := error(nil)
+	switch {
+	case *version:
+		fmt.Println(update.Version)
+	case *check: // that it was started says that the system has its libraries
+		if _, _, err = hostbin.Path(); err == nil {
+			fmt.Println(update.Version)
+		}
+	case *install:
+		err = installed()
+	default:
+		err = window()
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func installed() error {
+	if runtime.GOOS != "linux" {
+		return errors.New("-install은 Linux에서만 씁니다")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	data := os.Getenv("XDG_DATA_HOME")
+	if !filepath.IsAbs(data) {
+		data = filepath.Join(home, ".local", "share")
+	}
+	to, err := desktop.Install(exe, home, data, drawing)
+	if err == nil {
+		fmt.Printf("설치했습니다: %s\n메뉴에서 Pi Desktop을 찾아 여세요.\n", to)
+	}
+	return err
+}
+
+func window() error {
 	desktop.FixPath()
 	a := app.New()
 	if ui, err := fs.Sub(frontend.Dist, "dist"); err == nil {
@@ -48,9 +103,10 @@ func main() {
 			Middleware: webserver.Window,
 		},
 		// Closing the last window hides it when there is a tray, see NewWindow.
-		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: !d.tray},
+		Linux: application.LinuxOptions{ApplicationID: desktop.ID},
+		Mac:   application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: !d.tray},
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID:               "io.github.soulfactorx.pi-desktop-go",
+			UniqueID:               desktop.ID,
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) { d.show() },
 		},
 		ShouldQuit: func() bool { d.quitting.Store(true); return true },
@@ -68,9 +124,13 @@ func main() {
 	}
 	d.NewWindow()
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { go d.notify(a) })
-	if err := d.app.Run(); err != nil {
-		log.Fatal(err)
+	if u := update.New(update.Window); u != nil {
+		app.SetUpdater(a, u)
+		// Only when the user says so: a window would close and open by itself.
+		go u.Run(context.Background(), func() bool { return false })
 	}
+	_ = os.Unsetenv(update.UpdatedEnv) // not for what this starts
+	return d.app.Run()
 }
 
 // Desktop is what a page can do in the window and not in a browser.

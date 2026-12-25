@@ -35,14 +35,14 @@ func TestUpdate(t *testing.T) {
 	}
 	Version = "0.1.1"
 	defer func() { Version = "dev" }()
-	exe := filepath.Join(t.TempDir(), name)
+	exe := filepath.Join(t.TempDir(), Server)
 	if err := os.WriteFile(exe, []byte("old"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	var m Manifest
 	var program string
 	files := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asset := name + "-" + runtime.GOOS + "-" + runtime.GOARCH
+		asset := Server + "-" + runtime.GOOS + "-" + runtime.GOARCH
 		switch r.URL.Path {
 		case "/latest/download/" + asset + ".json":
 			_ = json.NewEncoder(w).Encode(m)
@@ -58,7 +58,7 @@ func TestUpdate(t *testing.T) {
 	}))
 	defer files.Close()
 	started := make(chan string, 1)
-	u := &Updater{base: files.URL, exe: exe, client: files.Client(), start: func(exe string) error {
+	u := &Updater{name: Server, base: files.URL, exe: exe, client: files.Client(), start: func(exe string) error {
 		started <- exe
 		return nil
 	}}

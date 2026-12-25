@@ -94,15 +94,15 @@ func build(goos, goarch string, onlyHost, server, noUI bool, version string) err
 			return err
 		}
 	}
+	stamp := ""
+	if version != "" {
+		stamp = " -X github.com/soulfactorx/pi-desktop-go/internal/update.Version=" + version
+	}
 	if server {
-		flags := "-s -w"
-		if version != "" {
-			flags += " -X github.com/soulfactorx/pi-desktop-go/internal/update.Version=" + version
-		}
-		return run(".", append(target, "CGO_ENABLED=0"), "go", "build", "-trimpath", "-ldflags", flags,
+		return run(".", append(target, "CGO_ENABLED=0"), "go", "build", "-trimpath", "-ldflags", "-s -w"+stamp,
 			"-o", filepath.Join("build", "bin", "pi-desktop-server"+exe), "./cmd/pi-desktop-server")
 	}
-	flags := "-s -w"
+	flags := "-s -w" + stamp
 	env := target
 	if goos == "windows" {
 		flags += " -H windowsgui"

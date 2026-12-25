@@ -491,7 +491,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
         )}
         {version?.ready && !viewer && (
           <div className="banner">
-            <span>새 버전({version.ready})을 받았습니다. 대화는 끊기지 않습니다. 누르지 않아도, 5분 넘게 화면을 보지 않고 하던 작업이 없으면 스스로 바뀝니다.</span>
+            <span>새 버전({version.ready})을 받았습니다. 대화는 끊기지 않습니다.{!bridge.isDesktop && " 누르지 않아도, 5분 넘게 화면을 보지 않고 하던 작업이 없으면 스스로 바뀝니다."}</span>
             <button onClick={() => void update()} disabled={updating}>
               {updating ? "업데이트 중…" : "업데이트"}
             </button>

@@ -94,7 +94,7 @@ func serve(port int, open, updates bool) error {
 		_ = os.Unsetenv(update.UpdatedEnv)
 		fmt.Printf("\n업데이트했습니다: %s → %s\n", was, update.Version)
 	}
-	if u := update.New(); u != nil && updates {
+	if u := update.New(update.Server); u != nil && updates {
 		app.SetUpdater(a, u)
 		go u.Run(context.Background(), func() bool { return app.Unattended(a) })
 	}
