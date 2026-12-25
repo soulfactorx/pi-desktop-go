@@ -431,6 +431,7 @@ HOME=${far} PI_CODING_AGENT_DIR=${far}/agent exec sh -c "$last"
   }).toPass();
 
   await page.getByRole("button", { name: "폴더 열기" }).click();
+  await expect(page.getByLabel("폴더 경로")).not.toHaveValue("");
   await page.getByLabel("폴더 경로").fill(far);
   await page.getByRole("button", { name: "이 폴더 열기" }).click();
   await say(page, "세기");
@@ -489,6 +490,7 @@ test("휴대폰에서는 목록과 대화를 하나씩 보이고, 엔터는 줄�
     await keyboard.send("Input.insertText", { text: steps.at(-1)! });
   };
   await expect(screen).toContainText(/[$#]/);
+  await expect(screen.locator(".xterm-cursor-block")).toBeVisible();
   await compose("e", "ech", "echo");
   await expect(screen).toHaveText(/^[^$#]*[$#] echo\s*$/); // that alone, and no line before it
   await page.keyboard.insertText(" b$((40+2))x");
