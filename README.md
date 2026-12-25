@@ -2,7 +2,7 @@
 
 [Pi 코딩 에이전트](https://pi.dev)의 데스크톱 앱입니다. [pi-desktop](https://github.com/soulfactorx/pi-desktop)(Electron)을 Go, [Wails v3](https://v3.wails.io), React로 다시 만드는 중입니다.
 
-지금은 **M3(Pi 관리)** 단계입니다. Pi 설치와 업데이트, 구독 계정이나 API 키 로그인을 화면에서 합니다. 창이나 앱을 닫아도 진행 중인 답이 이어지고, 지난 대화 다시 열기, 대화의 갈래, 모델 고르기, 이미지 첨부, 터미널을 쓸 수 있습니다. 다음 단계는 [docs/DESIGN.md](docs/DESIGN.md)에 있습니다.
+지금은 **M3(Pi 관리)** 단계입니다. Pi 설치와 업데이트, 구독 계정이나 API 키 로그인, 모델과 설정, 확장과 스킬, 패키지 설치를 화면에서 하고, 다른 컴퓨터로 복사합니다. 창이나 앱을 닫아도 진행 중인 답이 이어지고, 지난 대화 다시 열기, 대화의 갈래, 모델 고르기, 이미지 첨부, 터미널을 쓸 수 있습니다. 다음 단계는 [docs/DESIGN.md](docs/DESIGN.md)에 있습니다.
 
 ## 필요한 것
 

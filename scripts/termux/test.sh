@@ -61,6 +61,18 @@ until call ReadLogin "[\"local\",\"$login\",1]" | grep -q '"ended":true' || [ $i
 must "and kept" "$(call Providers '["local"]' | sed 's/{"id"/\n&/g' | grep '"id":"anthropic"')" '"stored":"api_key"'
 call Logout '["local","anthropic"]' >/dev/null
 must "until it is removed" "$(cat "$HOME/.pi/agent/auth.json")" '^{}'
+file="$HOME/.pi/agent/prompts/one.md"
+call WriteText "[\"local\",{\"path\":\"$file\",\"text\":\"---\\ndescription: tried\\n---\\nhi\",\"mark\":\"\"}]" >/dev/null
+must "Pi's resources are listed" "$(call Resources '["local",""]')" '"name":"one","description":"tried"'
+call SwitchResource "[\"local\",{\"kind\":\"prompts\",\"path\":\"$file\",\"on\":false}]" >/dev/null
+must "one is turned off" "$(cat "$HOME/.pi/agent/settings.json")" '"-prompts/one.md"'
+mkdir -p "$HOME/pack/skills/s"
+echo '{"name":"pack","version":"1.0.0"}' >"$HOME/pack/package.json"
+printf -- '---\nname: packed\ndescription: d\n---\n' >"$HOME/pack/skills/s/SKILL.md"
+run=$(call OpenTerminal "[\"local\",{\"cwd\":\"$HOME\",\"kind\":\"package\",\"args\":[\"install\",\"$HOME/pack\"],\"cols\":80,\"rows\":24}]" | sed 's/.*"id":"\([^"]*\)".*/\1/')
+finish "$run"
+must "a package is installed" "$(call Resources '["local",""]')" '"name":"packed"'
+must "npm's packages for Pi are found" "$(call SearchPackages '["",0]')" '"packages":\[{"name"'
 must "Pi and Node are found" "$(call PiStatus '["local"]')" '"source":"path"'
 opened=$(call OpenSession "[\"local\",{\"cwd\":\"$HOME\"}]")
 must "a conversation opens" "$opened" '"state":"running"'

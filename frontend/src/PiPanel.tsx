@@ -1,14 +1,19 @@
 import { useEffect, useState } from "react";
 import * as bridge from "./bridge";
-import type { PiStatus } from "./bridge";
+import type { HostEntry, PiStatus } from "./bridge";
+import { Compare } from "./Compare";
 import { Modal } from "./dialogs";
+import { Market } from "./Market";
+import { Models } from "./Models";
+import { Resources } from "./Resources";
+import { Settings } from "./Settings";
 import { SignIn } from "./SignIn";
 import { message } from "./text";
 
-const TABS = { pi: "Pi", login: "로그인" };
+const TABS = { pi: "Pi", login: "로그인", models: "내 모델", settings: "설정", resources: "확장·스킬", market: "둘러보기", compare: "복사" };
 export type Tab = keyof typeof TABS;
 
-/** Pi's own matters on one machine: its version, and what it is signed in to. */
+/** Pi's own matters on one machine: its version, sign-ins, models, settings and what is added to it. */
 export function PiPanel(props: {
   host: string;
   tab: Tab;
@@ -16,7 +21,12 @@ export function PiPanel(props: {
   onTab: (tab: Tab) => void;
   onInstall: (kind: "install" | "update") => void;
   onPiScreen: () => void;
-  onSignedIn: () => void;
+  /** Folders that conversations are in, the latest first */
+  folders: string[];
+  hosts: HostEntry[];
+  onModelsChanged: () => void;
+  /** Runs Pi with these, in a terminal */
+  onPackage: (args: string[], cwd: string) => void;
   onClose: () => void;
 }) {
   const { tab, status } = props;
@@ -35,12 +45,17 @@ export function PiPanel(props: {
         </button>
       </header>
       {tab === "pi" && <Version host={props.host} status={status} onInstall={props.onInstall} />}
-      {tab === "login" &&
-        (status.pi && status.node.ok ? (
-          <SignIn host={props.host} onChanged={props.onSignedIn} onPiScreen={props.onPiScreen} />
-        ) : (
-          <p className="hint">먼저 Pi를 설치하세요.</p>
-        ))}
+      {tab !== "pi" && !(status.pi && status.node.ok) && <p className="hint">먼저 Pi를 설치하세요.</p>}
+      {status.pi && status.node.ok && (
+        <>
+          {tab === "login" && <SignIn host={props.host} onChanged={props.onModelsChanged} onPiScreen={props.onPiScreen} />}
+          {tab === "models" && <Models host={props.host} status={status} onChanged={props.onModelsChanged} />}
+          {tab === "settings" && <Settings host={props.host} status={status} folders={props.folders} />}
+          {tab === "resources" && <Resources host={props.host} status={status} folders={props.folders} onPackage={props.onPackage} onMarket={() => props.onTab("market")} />}
+          {tab === "market" && <Market host={props.host} folders={props.folders} onPackage={props.onPackage} />}
+          {tab === "compare" && <Compare host={props.host} hosts={props.hosts} />}
+        </>
+      )}
     </Modal>
   );
 }

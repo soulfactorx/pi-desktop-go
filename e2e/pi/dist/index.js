@@ -1,5 +1,5 @@
 // Stands in for what the app uses of Pi's own code: signing in.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const dir = process.env.PI_CODING_AGENT_DIR;
@@ -19,6 +19,7 @@ export class ModelRuntime {
   getProviders = () => list;
   listCredentials = async () => Object.entries(read()).map(([providerId, { type }]) => ({ providerId, type }));
   checkAuth = async (id) => read()[id] && { source: "stored", type: read()[id].type };
+  getAvailable = async () => ["one", "two"].map((id) => ({ provider: "fake", id, name: id }));
   refresh = async () => {};
   logout = async (id) => {
     const { [id]: _, ...rest } = read();
@@ -39,5 +40,31 @@ export class ModelRuntime {
     notify({ type: "progress", message: "Exchanging" });
     if (!pasted.includes("code=1")) throw new Error("틀린 주소");
     write({ ...read(), [id]: { type, access: pasted } });
+  };
+}
+
+// What Pi loads: here only the user's own skills and prompts, and packages
+// that are named in settings.json.
+export const getAgentDir = () => dir;
+const settingsFile = join(dir ?? "", "settings.json");
+const readSettings = () => (existsSync(settingsFile) ? JSON.parse(readFileSync(settingsFile, "utf8")) : {});
+
+export class SettingsManager {
+  static create = () => new SettingsManager();
+  all = readSettings();
+  getGlobalSettings = () => this.all;
+  setSkillPaths = (skills) => (this.all.skills = skills);
+  flush = async () => writeFileSync(settingsFile, JSON.stringify(this.all));
+}
+
+export class DefaultPackageManager {
+  listConfiguredPackages = () => (readSettings().packages ?? []).map((source) => ({ source, scope: "user", installedPath: "/x" }));
+  resolve = async () => {
+    const off = readSettings().skills ?? [];
+    const found = (kind, file) =>
+      (existsSync(join(dir, kind)) ? readdirSync(join(dir, kind)) : [])
+        .filter((name) => !/\.bak$|^\./.test(name))
+        .map((name) => ({ path: join(dir, kind, name, file), enabled: !off.includes(`-${join(kind, name, file)}`), metadata: { scope: "user", origin: "top-level", source: "auto", baseDir: dir } }));
+    return { extensions: [], themes: [], skills: found("skills", "SKILL.md"), prompts: found("prompts", "") };
   };
 }

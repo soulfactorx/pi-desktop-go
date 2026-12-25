@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -62,11 +61,7 @@ func (l *latest) get() (any, error) {
 }
 
 func newestPi() (string, error) {
-	registry := os.Getenv("npm_config_registry")
-	if registry == "" {
-		registry = "https://registry.npmjs.org"
-	}
-	r, err := outbound.Client(20 * time.Second).Get(strings.TrimRight(registry, "/") + "/" + url.PathEscape(piPackage) + "/latest")
+	r, err := outbound.Client(20 * time.Second).Get(outbound.Registry() + "/" + url.PathEscape(piPackage) + "/latest")
 	if err != nil {
 		return "", err
 	}

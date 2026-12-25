@@ -3,6 +3,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
+if (process.argv[2] === "install" || process.argv[2] === "remove") {
+  const file = join(process.env.PI_CODING_AGENT_DIR, "settings.json");
+  const settings = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+  const others = (settings.packages ?? []).filter((p) => p !== process.argv[3]);
+  writeFileSync(file, JSON.stringify({ ...settings, packages: process.argv[2] === "install" ? [...others, process.argv[3]] : others }));
+  process.exit(0);
+}
+
 if (process.argv[2] === "update") {
   const file = join(import.meta.dirname, "package.json");
   writeFileSync(file, readFileSync(file, "utf8").replace('"1.0.0"', '"1.1.0"'));

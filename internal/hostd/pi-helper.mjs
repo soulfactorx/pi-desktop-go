@@ -1,20 +1,27 @@
 // What only the installed Pi's own code can tell or do: which providers it
-// knows, and signing in to them. Run by the daemon (helper.go) with Pi's Node:
-//   pi-helper.mjs <Pi's package folder> providers | logout <id> | login <id> <oauth|api_key>
+// knows, signing in to them, and what it loads for a folder. Run by the daemon (helper.go) with Pi's Node:
+//   pi-helper.mjs <Pi's package folder> providers | models | logout <id> | login <id> <oauth|api_key>
+//     | resources <folder, or "" for the user's own> | switch <folder> <kind> <path> <on|off>
 // It writes JSON lines, and while signing in reads the answers the same way.
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, dirname, extname, join, relative } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 
-const [, , pi, what, provider, type] = process.argv;
+const [, , pi, what, ...args] = process.argv;
+const [provider, type] = args;
 const out = (line) => process.stdout.write(JSON.stringify(line) + "\n");
 console.log = console.info = console.error; // stdout is for our lines alone
 
-async function runtime() {
+async function load(...names) {
   const file = ["bundle/index.js", "index.js"].map((f) => join(pi, "dist", f)).find(existsSync);
-  const { ModelRuntime } = file ? await import(pathToFileURL(file).href) : {};
-  if (!ModelRuntime?.create) throw new Error("이 Pi로는 할 수 없습니다. Pi를 새 버전으로 업데이트하세요");
+  const all = file ? await import(pathToFileURL(file).href) : {};
+  if (names.some((name) => !all[name])) throw new Error("이 Pi로는 할 수 없습니다. Pi를 새 버전으로 업데이트하세요");
+  return all;
+}
+
+async function runtime() {
+  const { ModelRuntime } = await load("ModelRuntime");
   return ModelRuntime.create({ allowModelNetwork: what === "login", refreshOnCreate: false });
 }
 
@@ -34,7 +41,76 @@ async function providers(models) {
       };
     }),
   );
-  out({ providers: list });
+  out({ answer: list });
+}
+
+const KINDS = ["extensions", "skills", "prompts", "themes"];
+const BUILTIN = ["mcp", "llama.cpp", "codemode", "tool-search"];
+
+/** Pi's settings and packages for a folder, or for the user alone. Nothing of a project's runs. */
+async function packagesOf(cwd) {
+  const { SettingsManager, DefaultPackageManager, getAgentDir } = await load("SettingsManager", "DefaultPackageManager", "getAgentDir");
+  const agentDir = getAgentDir();
+  const settings = SettingsManager.create(cwd || agentDir, agentDir, { projectTrusted: !!cwd });
+  const manager = new DefaultPackageManager({ cwd: cwd || agentDir, agentDir, settingsManager: settings, builtinExtensions: BUILTIN });
+  return { settings, manager, found: await manager.resolve(async () => "skip") };
+}
+
+/** What a skill or a prompt says of itself, between its first two lines of --- */
+function about(path) {
+  try {
+    const head = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(path, "utf8"))?.[1] ?? "";
+    const of = (key) => new RegExp(`^${key}:[ \\t]*(?:[>|][+-]?[ \\t]*\\r?\\n[ \\t]+)?(.+)$`, "m").exec(head)?.[1].trim().replace(/^(["'])(.*)\1$/, "$2");
+    return { name: of("name"), description: of("description") };
+  } catch {
+    return {};
+  }
+}
+
+async function resources(cwd) {
+  const { manager, found } = await packagesOf(cwd);
+  const scope = cwd ? "project" : "user";
+  const items = KINDS.flatMap((kind) =>
+    found[kind]
+      .filter(({ metadata: m }) => m.scope === scope)
+      .map(({ path, enabled, metadata: m }) => {
+        const builtin = m.source === "builtin";
+        const said = builtin || kind === "extensions" || kind === "themes" ? {} : about(path);
+        const file = basename(path);
+        // An extension's index.ts and a skill's SKILL.md are called by their folder.
+        const whole = file === "SKILL.md" || /^index\.[jt]s$/.test(file);
+        const name = builtin ? path.slice("builtin:".length) : ((kind === "skills" && said.name) || basename(whole ? dirname(path) : path, whole ? "" : extname(path)));
+        return { kind, path, enabled, name, description: said.description, builtin, root: whole ? dirname(path) : path, package: m.origin === "package" ? m.source : undefined };
+      }),
+  );
+  const packages = manager.listConfiguredPackages().filter((p) => p.scope === scope);
+  out({ answer: { items, packages: packages.map((p) => ({ source: p.source, installed: !!p.installedPath })) } });
+}
+
+/** Turns one thing on or off, as `pi config` does: with +path or -path in the settings. */
+async function switchOne(cwd, kind, path, on) {
+  const { settings, found } = await packagesOf(cwd);
+  const scope = cwd ? "project" : "user";
+  const item = found[kind]?.find((r) => r.path === path && r.metadata.scope === scope);
+  if (!item) throw new Error("이제 없는 것입니다. 목록을 다시 여세요");
+  const { metadata: m } = item;
+  const pattern = m.source === "builtin" ? path : relative(m.baseDir ?? dirname(path), path);
+  const with_ = (list = []) => [...list.filter((p) => p.replace(/^[!+-]/, "") !== pattern), (on === "on" ? "+" : "-") + pattern];
+  const now = cwd ? settings.getProjectSettings() : settings.getGlobalSettings();
+  if (m.origin === "package") {
+    const packages = (now.packages ?? []).map((p) => {
+      const one = typeof p === "string" ? { source: p } : p;
+      return one.source === m.source ? { ...one, [kind]: with_(one[kind]) } : p;
+    });
+    if (cwd) settings.setProjectPackages(packages);
+    else settings.setPackages(packages);
+  } else {
+    const set = { extensions: "ExtensionPaths", skills: "SkillPaths", prompts: "PromptTemplatePaths", themes: "ThemePaths" }[kind];
+    settings[(cwd ? "setProject" : "set") + set](with_(now[kind]));
+  }
+  await settings.flush();
+  const [error] = settings.drainErrors?.() ?? [];
+  if (error) throw error.error ?? error;
 }
 
 async function login(models) {
@@ -66,8 +142,11 @@ async function login(models) {
 }
 
 try {
-  const models = await runtime();
-  if (what === "providers") await providers(models);
+  const models = what === "resources" || what === "switch" ? undefined : await runtime();
+  if (what === "resources") await resources(args[0]);
+  else if (what === "switch") await switchOne(...args);
+  else if (what === "providers") await providers(models);
+  else if (what === "models") out({ answer: (await models.getAvailable()).map(({ provider, id, name }) => ({ provider, id, name })) });
   else if (what === "logout") await models.logout(provider);
   else await login(models);
   out({ done: true });

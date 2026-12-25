@@ -13,6 +13,15 @@ const (
 	PiStatusMethod     = "pi.status"
 	PiLatestMethod     = "pi.latest"
 	AuthProviders      = "auth.providers"
+	PiModelsMethod     = "pi.models"
+	ModelProbeMethod   = "models.probe"
+	TextRead           = "text.read"
+	TextWrite          = "text.write"
+	Resources          = "resources.list"
+	ResourceSwitch     = "resources.switch"
+	ResourceRemove     = "resources.remove"
+	BundleReadMethod   = "bundle.read"
+	BundleWriteMethod  = "bundle.write"
 	SessionOpen        = "session.open"
 	SessionList        = "session.list"
 	SessionAttach      = "session.attach"
@@ -282,9 +291,55 @@ type TrustSetParams struct {
 type Terminal struct {
 	ID        string `json:"id"`
 	Cwd       string `json:"cwd"`
-	Kind      string `json:"kind"` // shell, pi, install or update (of Pi)
+	Kind      string `json:"kind"` // shell, pi, install or update (of Pi), package
 	StartedAt int64  `json:"startedAt"`
 	Ended     bool   `json:"ended"`
+}
+
+// TextFile is a file that is edited. Mark tells what it was when it was
+// read; one that isn't there has none.
+type TextFile struct {
+	Path   string `json:"path"`
+	Exists bool   `json:"exists"`
+	Text   string `json:"text"`
+	Mark   string `json:"mark"`
+}
+
+// ResourceRef names an extension, skill, prompt or theme that Pi loads for a
+// folder, or with no Cwd for the user everywhere.
+type ResourceRef struct {
+	Cwd  string `json:"cwd,omitempty"`
+	Kind string `json:"kind,omitempty"`
+	Path string `json:"path,omitempty"`
+	On   bool   `json:"on,omitempty"`
+}
+
+// BundleRead asks for a file or a folder as a whole; Brief leaves out what
+// is in the files.
+type BundleRead struct {
+	Root  string `json:"root"`
+	Brief bool   `json:"brief,omitempty"`
+}
+
+// Bundle is such a whole. Mark is alike for what is alike.
+type Bundle struct {
+	Root   string       `json:"root"`
+	Exists bool         `json:"exists"`
+	Mark   string       `json:"mark"`
+	Files  []BundleFile `json:"files"`
+}
+
+// BundleFile has a name from the root on, with slashes; "." is the root.
+type BundleFile struct {
+	Name string `json:"name"`
+	Data []byte `json:"data,omitempty"`
+	Runs bool   `json:"runs,omitempty"`
+}
+
+// ModelProbe asks a server at URL for its models. Key is as in models.json.
+type ModelProbe struct {
+	URL string `json:"url"`
+	Key string `json:"key,omitempty"`
 }
 
 // PiLatest is the newest Pi there is.
@@ -326,6 +381,8 @@ type TerminalOpen struct {
 	Kind string `json:"kind"`
 	Cols int    `json:"cols"`
 	Rows int    `json:"rows"`
+	// Args are for Pi, of the kind "package": install, remove or update, and which.
+	Args []string `json:"args,omitempty"`
 }
 
 type TerminalRead struct {

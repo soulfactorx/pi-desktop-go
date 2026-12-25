@@ -265,10 +265,10 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
       await refresh();
     });
 
-  const openTerminal = (kind: Terminal["kind"], cwd: string, command = "") =>
+  const openTerminal = (kind: Terminal["kind"], cwd: string, command = "", args?: string[]) =>
     attempt(async () => {
       holdKeyboard();
-      const opened = await bridge.openTerminal(host, { cwd, kind, cols: 80, rows: 24 });
+      const opened = await bridge.openTerminal(host, { cwd, kind, args, cols: 80, rows: 24 });
       first.current[opened.id] = command;
       setTerminals((all) => [...all, opened]);
       setTerminal(opened.id);
@@ -305,6 +305,7 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
   const terminalEnded = (id: string) => {
     setSignedIn((n) => n + 1);
     const kind = terminals.find((t) => t.id === id)?.kind;
+    if (kind === "package") setPi("resources");
     if (kind !== "install" && kind !== "update") return;
     checkHost();
     void bridge.piStatus(host).then((now) => {
@@ -524,12 +525,18 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
           tab={pi}
           status={status}
           onTab={setPi}
+          hosts={props.hosts}
           onInstall={install}
+          onPackage={(args, cwd) => {
+            setPi(undefined);
+            void openTerminal("package", cwd || "~", "", args);
+          }}
           onPiScreen={() => {
             setPi(undefined);
             void openTerminal("pi", current?.cwd ?? "~", "/login\r");
           }}
-          onSignedIn={() => setSignedIn((n) => n + 1)}
+          folders={[...new Set([current, ...(list ?? []), ...history].flatMap((s) => s?.cwd ?? []))].slice(0, 20)}
+          onModelsChanged={() => setSignedIn((n) => n + 1)}
           onClose={() => setPi(undefined)}
         />
       )}

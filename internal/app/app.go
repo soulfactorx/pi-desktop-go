@@ -121,6 +121,53 @@ func (a *App) Logout(host, provider string) error {
 	return err
 }
 
+// PiModels lists the models that can be used, by who is signed in to where.
+func (a *App) PiModels(host string) (json.RawMessage, error) {
+	return ask[json.RawMessage](a, host, protocol.PiModelsMethod, nil, time.Minute)
+}
+
+// ProbeModels asks a server of the user's own for its models.
+func (a *App) ProbeModels(host string, p protocol.ModelProbe) ([]string, error) {
+	return ask[[]string](a, host, protocol.ModelProbeMethod, p, quick)
+}
+
+// ReadText and WriteText edit a text file, such as Pi's settings.
+func (a *App) ReadText(host, path string) (protocol.TextFile, error) {
+	return ask[protocol.TextFile](a, host, protocol.TextRead, protocol.TextFile{Path: path}, quick)
+}
+
+func (a *App) WriteText(host string, f protocol.TextFile) (protocol.TextFile, error) {
+	return ask[protocol.TextFile](a, host, protocol.TextWrite, f, quick)
+}
+
+// Resources lists the extensions, skills, prompts, themes and packages Pi
+// loads for a folder, or with none for the user everywhere.
+func (a *App) Resources(host, cwd string) (json.RawMessage, error) {
+	return ask[json.RawMessage](a, host, protocol.Resources, protocol.ResourceRef{Cwd: cwd}, time.Minute)
+}
+
+// SwitchResource turns one of them on or off.
+func (a *App) SwitchResource(host string, r protocol.ResourceRef) error {
+	_, err := ask[any](a, host, protocol.ResourceSwitch, r, time.Minute)
+	return err
+}
+
+// RemoveResource moves one to the app's trash folder on that machine.
+func (a *App) RemoveResource(host, path string) error {
+	_, err := ask[any](a, host, protocol.ResourceRemove, protocol.ResourceRef{Path: path}, quick)
+	return err
+}
+
+// ReadBundle and WriteBundle copy one between machines.
+func (a *App) ReadBundle(host string, p protocol.BundleRead) (protocol.Bundle, error) {
+	return ask[protocol.Bundle](a, host, protocol.BundleReadMethod, p, time.Minute)
+}
+
+func (a *App) WriteBundle(host string, b protocol.Bundle) error {
+	_, err := ask[any](a, host, protocol.BundleWriteMethod, b, time.Minute)
+	return err
+}
+
 // StartLogin begins signing in to a provider: with an account (oauth) or a
 // key (api_key). What it asks and tells comes with ReadLogin.
 func (a *App) StartLogin(host, provider, kind string) (protocol.LoginRef, error) {
