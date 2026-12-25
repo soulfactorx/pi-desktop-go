@@ -3,9 +3,9 @@ import { WEB_SEARCH_PRESETS, type McpCheckResult, type McpServerView } from "../
 import { Problem, Sure } from "./parts";
 import { useAgent } from "./useAgent";
 
-/** The MCP servers of the agent; a web search is one of them. */
-export function Mcp({ host }: { host: string }) {
-  const { call, run, problem, busy } = useAgent(host);
+/** The MCP servers of the agent, or of Mate; a web search is one of them. */
+export function Mcp({ host, of }: { host: string; of?: "agent" | "mate" }) {
+  const { call, run, problem, busy } = useAgent(host, of);
   const [servers, setServers] = useState<McpServerView[]>();
   const [keys, setKeys] = useState<Record<string, string>>({});
   const [text, setText] = useState<string>();
@@ -31,7 +31,9 @@ export function Mcp({ host }: { host: string }) {
     );
   return (
     <div className="page">
-      <p className="hint">Agent가 쓰는 바깥 도구입니다. 바꾼 것은 새 대화부터 쓰입니다.</p>
+      <p className="hint">
+        {of === "mate" ? "Mate가 쓰는 바깥 도구입니다. 임무에서, 그리고 대화에서는 설정에서 고른 것만 쓰고, 도구마다 처음에 허용을 묻습니다." : "Agent가 쓰는 바깥 도구입니다. 바꾼 것은 새 대화부터 쓰입니다."}
+      </p>
       <Problem text={problem} />
       <section>
         <h3>웹 검색 넣기</h3>

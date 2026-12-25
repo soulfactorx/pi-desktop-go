@@ -10,9 +10,9 @@ const SOURCES: Record<UsageSource, string> = { chat: "대화", schedule: "예약
 const tokens = (t: UsageTotals) => t.input + t.output + t.cacheRead + t.cacheWrite;
 const dollars = (n: number) => (n > 0 && n < 0.01 ? "$0.01 미만" : `$${n.toFixed(2)}`);
 
-/** What the agent's conversations and its own work used. */
-export function Usage({ host }: { host: string }) {
-  const { call, run, problem, busy } = useAgent(host);
+/** What the agent's conversations and its own work used, or Mate's. */
+export function Usage({ host, of }: { host: string; of?: "agent" | "mate" }) {
+  const { call, run, problem, busy } = useAgent(host, of);
   const [range, setRange] = useState<UsageRange>("7d");
   const [summary, setSummary] = useState<UsageSummary>();
   useEffect(() => {

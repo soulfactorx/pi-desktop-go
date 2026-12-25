@@ -75,6 +75,7 @@ func (d *daemon) tend(done <-chan struct{}) {
 	}
 	for {
 		d.tendOnce(time.Now())
+		d.mate.tend(time.Now())
 		select {
 		case <-done:
 			return

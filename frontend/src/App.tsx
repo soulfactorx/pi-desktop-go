@@ -6,6 +6,9 @@ import { AgentPanel } from "./agent/AgentPanel";
 import { Chat } from "./chat/Chat";
 import { Modal } from "./dialogs";
 import { PiPanel, type Tab } from "./PiPanel";
+import { MatePage } from "./mate/MatePage";
+import { Nav } from "./mate/Nav";
+import { useMate } from "./mate/useMate";
 import { Start } from "./Start";
 import { FolderPicker } from "./FolderPicker";
 import { History } from "./History";
@@ -63,7 +66,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   const { host, space, onGo } = props;
   const { viewer, afar } = bridge.signIn;
   const here = props.hosts.find((h) => h.id === host);
-  /** The conversations of both workspaces */
+  /** The conversations of every workspace */
   const [everything, setList] = useState<SessionSummary[]>();
   const list = useMemo(() => everything?.filter((s) => (s.space ?? "") === space), [everything, space]);
   const [history, setHistory] = useState<StoredSession[]>([]);
@@ -131,7 +134,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     const load = () => {
       if (!document.hidden) bridge.history(host, space).then(setHistory, () => {}); // an older daemon has none
     };
-    if (files === undefined || viewer) return;
+    if (files === undefined || viewer || space === "mate") return;
     load();
     document.addEventListener("visibilitychange", load);
     return () => document.removeEventListener("visibilitychange", load);
@@ -184,6 +187,10 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     sessionStorage.setItem(`${SELECTED}.${host}${space}`, id);
     setSelected(id);
   }, [host, space]);
+
+  // Mate has pages where the others have conversations.
+  const mates = space === "mate" && !viewer;
+  const { mate, away: mateAway } = useMate(host, mates, select);
 
   const [notices, setNotices] = useState<notify.State>("none");
   const [tested, setTested] = useState("");
@@ -399,20 +406,23 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
           )}
         </div>
         <div className="spaces" role="radiogroup" aria-label="작업 공간">
-          {(["", "agent"] as Space[]).map((s) => (
+          {(["", "agent", "mate"] as Space[]).map((s) => (
             <button key={s} role="radio" aria-checked={s === space} onClick={() => onGo({ host, space: s })}>
-              {s ? "Agent" : "Pi"}
+              {{ "": "Pi", agent: "Agent", mate: "Mate" }[s]}
             </button>
           ))}
         </div>
         {viewer ? (
           <p className="hint">보기 전용으로 들어왔습니다. 열린 대화를 볼 수 있습니다.</p>
         ) : (
-          <button className="primary" onClick={() => void pick()} disabled={!!opening}>
-            {opening ? `${opening} 여는 중…` : "폴더 열기"}
-          </button>
+          !mates && (
+            <button className="primary" onClick={() => void pick()} disabled={!!opening}>
+              {opening ? `${opening} 여는 중…` : "폴더 열기"}
+            </button>
+          )
         )}
-        <nav aria-label="대화 목록">
+        <nav aria-label={mates ? "Mate" : "대화 목록"}>
+          {mates && <Nav mate={mate} away={mateAway} page={selected} onPage={select} />}
           {list?.map((s) => (
             <div key={s.sessionId} className={`entry${s.sessionId === selected ? " selected" : ""}`}>
               <button onClick={() => select(s.sessionId)} title={s.cwd}>
@@ -428,8 +438,8 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             </div>
           ))}
           {!list && !away && <p className="hint">{host === "local" ? "불러오는 중…" : "연결하는 중… 처음에는 필요한 프로그램을 보내느라 조금 걸립니다."}</p>}
-          {list?.length === 0 && !viewer && <p className="hint">{space ? "Agent는 파일을 바꾸거나 명령을 실행하기 전에 묻고, 알게 된 것을 기억합니다. " : ""}폴더를 열면 대화가 시작됩니다.</p>}
-          <History list={history.filter((s) => !openFiles.has(s.path))} disabled={!!opening} onOpen={(s) => void open(s.cwd, s.path)} />
+          {list?.length === 0 && !viewer && !mates && <p className="hint">{space ? "Agent는 파일을 바꾸거나 명령을 실행하기 전에 묻고, 알게 된 것을 기억합니다. " : ""}폴더를 열면 대화가 시작됩니다.</p>}
+          {!mates && <History list={history.filter((s) => !openFiles.has(s.path))} disabled={!!opening} onOpen={(s) => void open(s.cwd, s.path)} />}
         </nav>
         {notices !== "none" && (
           <button className="ghost" onClick={() => void allowNotices()}>
@@ -511,10 +521,14 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             <button onClick={() => setPi("pi")}>Pi 설치</button>
           </div>
         )}
-        {!selected && !viewer && status && list && (piProblem || (list.length === 0 && history.length === 0)) && (
+        {!selected && !viewer && status && list && (piProblem || !mates && (list.length === 0 && history.length === 0)) && (
           <Start host={host} status={status} signedIn={signedIn} onInstall={() => install("install")} onRecheck={checkHost} onLogin={() => setPi("login")} />
         )}
-        {selected ? (
+        {mates ? (
+          selected || !piProblem ? (
+            <MatePage mate={mate} page={selected} onBack={() => select("")} />
+          ) : null
+        ) : selected ? (
           <Chat
             key={selected}
             host={host}

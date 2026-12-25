@@ -4,11 +4,11 @@ import { message } from "../text";
 
 export type Call = <T>(name: string, ...args: unknown[]) => Promise<T>;
 
-/** Calls agentkit's functions on one machine, and keeps what went wrong. */
-export function useAgent(host: string) {
+/** Calls the agent's functions on one machine, or Mate's, and keeps what went wrong. */
+export function useAgent(host: string, of: "agent" | "mate" = "agent") {
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
-  const call = useCallback(<T,>(name: string, ...args: unknown[]) => bridge.agent<T>(host, name, ...args), [host]);
+  const call = useCallback(<T,>(name: string, ...args: unknown[]) => bridge[of]<T>(host, name, ...args), [host, of]);
   /** Answers whether it went well. */
   const run = useCallback(async (work: () => Promise<unknown>) => {
     setProblem("");

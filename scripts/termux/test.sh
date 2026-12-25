@@ -21,6 +21,7 @@ chmod 700 "$HOME/app/pi-desktop-server"
 echo '{"providers":{"mock":{"baseUrl":"http://127.0.0.1:18080/v1","api":"openai-completions","apiKey":"x","models":[{"id":"m"}]}}}' >"$HOME/.pi/agent/models.json"
 echo '{"defaultProvider":"mock","defaultModel":"m"}' >"$HOME/.pi/agent/settings.json"
 
+export PI_DESKTOP_MATE_TELEGRAM_API=http://127.0.0.1:18080
 at=http://127.0.0.1:34118
 start() {
 	"$HOME/app/pi-desktop-server" -no-open >"$HOME/app/log" 2>&1 &
@@ -120,6 +121,46 @@ echo "{\"schedules\":[{\"id\":\"s\",\"title\":\"정리\",\"instruction\":\"정�
 i=0
 until grep -q '"status": "done"' "$HOME"/.pi-desktop-go/agent/data/tasks/*.json 2>/dev/null || [ $i -gt 90 ]; do i=$((i + 1)); sleep 1; done
 must "what is planned is done" "$(agent listTasks '[]')" '"status":"done".*답합니다'
+
+# Mate: a duty only looks and is stopped where it may not go; one that mends
+# does so beside the folder until it is applied; the phone is told, and can
+# stop it all, which only the app undoes.
+mate() { call MateCall "[\"local\",{\"name\":\"$1\",\"args\":$2}]"; }
+until_mate() { # until_mate <what> <pattern>
+	i=0
+	until mate overview '[]' | grep -q -- "$2" || [ $i -gt 90 ]; do i=$((i + 1)); sleep 1; done
+	must "$1" "$(mate overview '[]')" "$2"
+}
+mkdir -p "$HOME/repo"
+(cd "$HOME/repo" && git init -q && git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m first)
+duty() { mate saveDuty "[{\"id\":\"\",\"name\":\"$1\",\"enabled\":true,\"cwd\":\"$HOME/repo\",\"prompt\":\"$2\",\"profile\":\"$3\",\"trigger\":{\"kind\":\"manual\"},\"createdAt\":0}]" | sed 's/.*"id":"\([^"]*\)".*/\1/'; }
+mate runNow "[\"$(duty looks '실행해: curl http://x.y' propose)\"]" >/dev/null
+until_mate "a duty is stopped where it may not go, and Mate asks" '"kind":"question"'
+mate runNow "[\"$(duty mends '고쳐: b.txt' act)\"]" >/dev/null
+until_mate "a duty mends" '"title":"mends'
+[ ! -e "$HOME/repo/b.txt" ] || { echo "FAILED: it wrote to the folder itself"; exit 1; }
+item=$(node -e 'const o = JSON.parse(process.argv[1]); console.log(o.inbox.find((i) => i.title.startsWith("mends")).id)' "$(mate overview '[]')")
+mate applyChange "[\"$item\"]" >/dev/null
+must "which comes into the folder when applied" "$(cat "$HOME/repo/b.txt")" '고침'
+must "the bot is known" "$(mate phoneSetToken '["123456789:AAAAAAAAAAAAAAAAAAAAAAAA"]')" '"botName":"mate_bot"'
+must "its token is only the user's" "$(ls -l "$HOME/.pi-desktop-go/pi/telegram.json" "$HOME/.pi-desktop-go/telegram.json" 2>/dev/null)" '^-rw-------'
+code=$(mate phonePair '[]' | sed 's/.*"pairingCode":"\([0-9]*\)".*/\1/')
+said() { # said <what> <pattern>: what the phone gets
+	i=0
+	until curl -s http://127.0.0.1:18080/said | grep -q -- "$2" || [ $i -gt 60 ]; do i=$((i + 1)); sleep 0.5; done
+	must "$1" "$(curl -s http://127.0.0.1:18080/said)" "$2"
+}
+curl -s -d "/start $code" http://127.0.0.1:18080/say
+said "the phone is paired" '연결했어요'
+curl -s -d "안녕" http://127.0.0.1:18080/say
+said "Mate answers on the phone" '답합니다'
+kill -9 "$(mate overview '[]' | sed 's/.*"pid":\([0-9]*\).*/\1/')"
+sleep 1
+curl -s -d "/stop" http://127.0.0.1:18080/say
+until_mate "after its program died, the phone stops Mate" '"lock":{'
+mate emergencyUnlock '["잠금 해제"]' >/dev/null
+mate phoneRemove '[]' >/dev/null
+must "and the app lets it go on" "$(mate chatSend '["다시"]'; sleep 3; mate overview '[]')" '"text":"다시"'
 
 read_all() { # what a terminal printed, once it has $2 in it
 	i=0

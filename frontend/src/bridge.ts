@@ -71,7 +71,7 @@ export const newPassword = (viewer: boolean) => call<string>("NewPassword", view
 export const removeViewer = () => call<void>("RemoveViewer");
 
 /** "" is Pi as it is; agent, Pi with what makes it an agent (agentkit) */
-export type Space = "" | "agent";
+export type Space = "" | "agent" | "mate";
 
 export interface SessionSummary {
   sessionId: string;
@@ -347,6 +347,9 @@ export interface AgentImported {
   servers: number;
 }
 export const agentImport = (host: string, look: boolean) => call<AgentImported>("AgentImport", host, look);
+/** What is left undefined is taken away: JSON would lose it */
+const plain = (args: unknown[]) => JSON.parse(JSON.stringify(args, (_key, value: unknown) => (value === undefined ? null : value))) as unknown[];
+export const mate = <T>(host: string, name: string, ...args: unknown[]) => call<T>("MateCall", host, { name, args: plain(args) });
 export const agent = <T>(host: string, name: string, ...args: unknown[]) => call<T>("AgentCall", host, { name, args });
 export const searchFiles = (host: string, cwd: string, query: string) => call<{ files: string[]; truncated: boolean }>("SearchFiles", host, cwd, query);
 export const trust = (host: string, cwd: string) => call<ProjectTrust>("Trust", host, cwd);

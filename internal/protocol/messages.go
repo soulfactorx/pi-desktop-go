@@ -25,6 +25,7 @@ const (
 	AgentCallMethod    = "agent.call"
 	AgentTasksMethod   = "agent.tasks"
 	AgentImportMethod  = "agent.import"
+	MateCallMethod     = "mate.call"
 	SessionOpen        = "session.open"
 	SessionList        = "session.list"
 	SessionAttach      = "session.attach"
@@ -371,14 +372,16 @@ type AgentImported struct {
 }
 
 // AgentTask is work that the agent ended by itself, or that another agent
-// asks for.
+// asks for. What Mate has to say comes as one too, with its Text.
 type AgentTask struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
-	Status string `json:"status"` // done, failed, waiting (to be allowed)
+	Status string `json:"status"` // done, failed, waiting (to be allowed), mate
+	Text   string `json:"text,omitempty"`
 }
 
-// AgentCall is a function of agentkit's app-api.ts and its arguments.
+// AgentCall is a function of agentkit's app-api.ts and its arguments; for
+// Mate, one that its runner has (agentkit/runner/src/serve.ts).
 type AgentCall struct {
 	Name string          `json:"name"`
 	Args json.RawMessage `json:"args,omitempty"`
