@@ -85,9 +85,51 @@ export interface SessionSummary {
 
 export interface PiStatus {
   platform: string;
-  pi?: { cliPath: string; version: string; source: string };
+  pi?: { cliPath: string; packageDir: string; version: string; source: string };
   piError?: string;
   node: { path: string; version?: string; required?: string; ok: boolean; error?: string };
+  /** What a terminal of the kind "install" runs, when something is missing */
+  install?: string;
+}
+
+/** A service whose models Pi can use (internal/hostd/pi-helper.mjs). */
+export interface Provider {
+  id: string;
+  name: string;
+  /** What signing in with an account is called; undefined: there is no such way */
+  account?: string;
+  /** What its key is called */
+  key?: string;
+  /** What is kept in Pi's auth.json */
+  stored?: "oauth" | "api_key";
+  ready: boolean;
+  /** Where the key comes from, when it is ready */
+  source?: string;
+}
+
+/** What a sign-in asks (Pi's AuthPrompt) */
+export interface LoginQuestion {
+  id: number;
+  type: "text" | "secret" | "select" | "manual_code";
+  message: string;
+  placeholder?: string;
+  options?: Array<{ id: string; label: string; description?: string }>;
+}
+
+/** What a sign-in tells (Pi's AuthEvent) */
+export type LoginNews =
+  | { type: "info"; message: string; links?: Array<{ url: string; label?: string }> }
+  | { type: "progress"; message: string }
+  | { type: "auth_url"; url: string; instructions?: string }
+  | { type: "device_code"; userCode: string; verificationUri: string };
+
+export interface LoginLine {
+  ask?: LoginQuestion;
+  /** The question of that id needs no answer any more */
+  settled?: number;
+  tell?: LoginNews;
+  done?: boolean;
+  failed?: string;
 }
 
 export interface ListDirResult {
@@ -121,8 +163,8 @@ export interface ProjectTrust {
 export interface Terminal {
   id: string;
   cwd: string;
-  /** pi is Pi's own screen */
-  kind: "shell" | "pi";
+  /** pi is Pi's own screen; install and update do that to Pi */
+  kind: "shell" | "pi" | "install" | "update";
   ended: boolean;
 }
 
@@ -189,6 +231,14 @@ export const reconnect = (host: string) => call<void>("Reconnect", host);
 export const updateStatus = () => call<{ version: string; ready?: string }>("UpdateStatus");
 export const applyUpdate = () => call<void>("ApplyUpdate");
 export const piStatus = (host: string) => call<PiStatus>("PiStatus", host);
+export const piLatest = (host: string) => call<{ version: string }>("PiLatest", host);
+export const providers = (host: string) => call<Provider[]>("Providers", host);
+export const signOut = (host: string, provider: string) => call<void>("Logout", host, provider);
+export const startLogin = (host: string, provider: string, type: "oauth" | "api_key") => call<{ id: string }>("StartLogin", host, provider, type);
+export const readLogin = (host: string, id: string, after: number) =>
+  call<{ said: LoginLine[]; next: number; ended: boolean }>("ReadLogin", host, id, after);
+export const answerLogin = (host: string, id: string, question: number, value: string) => call<void>("AnswerLogin", host, id, question, value);
+export const cancelLogin = (host: string, id: string) => call<void>("CancelLogin", host, id);
 export const sessions = (host: string) => call<SessionSummary[]>("Sessions", host);
 export const openSession = (host: string, request: { cwd: string; sessionFile?: string; trust?: string }) =>
   call<SessionSummary>("OpenSession", host, request);

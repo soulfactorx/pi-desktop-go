@@ -44,6 +44,8 @@ type daemon struct {
 	history   history
 	search    search
 	terminals terminals
+	logins    logins
+	latest    latest
 
 	// Locked before a session's own lock, never after it.
 	mu       sync.Mutex
@@ -115,6 +117,7 @@ func RunDaemon() error {
 	d.mu.Unlock()
 	var wg sync.WaitGroup
 	wg.Go(d.terminals.stop)
+	wg.Go(d.logins.stop)
 	for _, s := range sessions {
 		wg.Go(s.pi.stop)
 	}
@@ -233,6 +236,7 @@ func (d *daemon) handle(c *client) {
 	h(protocol.PiStatusMethod, func(json.RawMessage) (any, error) {
 		return protocol.Later(func() (any, error) { return piStatus(), nil }), nil
 	})
+	h(protocol.PiLatestMethod, func(json.RawMessage) (any, error) { return protocol.Later(d.latest.get), nil })
 	h(protocol.SessionOpen, params(func(p protocol.OpenParams) (any, error) {
 		return protocol.Later(func() (any, error) { return d.open(c, p) }), nil
 	}))
@@ -321,6 +325,7 @@ func (d *daemon) handle(c *client) {
 		return protocol.Later(func() (any, error) { return setProjectTrust(p.Cwd, p.Decision) }), nil
 	}))
 	d.terminals.handle(h)
+	d.logins.handle(h)
 	h(protocol.DaemonStatusMethod, func(json.RawMessage) (any, error) {
 		d.mu.Lock()
 		n := len(d.clients)

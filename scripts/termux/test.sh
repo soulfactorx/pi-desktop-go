@@ -8,17 +8,13 @@ if [ -n "${TERMUX_TEST_INSTALL-1}" ]; then
 	# The main mirror: pkg would pick any, one that is just being filled too.
 	ln -sfn "$PREFIX/etc/termux/mirrors/default" "$PREFIX/etc/termux/chosen_mirrors"
 	yes | pkg upgrade -y >/dev/null 2>&1 || true
-	pkg install -y nodejs-lts curl >/dev/null
-	npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent
+	pkg install -y curl >/dev/null
 fi
-echo "$(uname -m) Node $(node --version) Pi $(pi --version)"
 mkdir -p "$HOME/app" "$HOME/.pi/agent"
 cp "$dir/pi-desktop-server" "$HOME/app/"
 chmod 700 "$HOME/app/pi-desktop-server"
 echo '{"providers":{"mock":{"baseUrl":"http://127.0.0.1:18080/v1","api":"openai-completions","apiKey":"x","models":[{"id":"m"}]}}}' >"$HOME/.pi/agent/models.json"
 echo '{"defaultProvider":"mock","defaultModel":"m"}' >"$HOME/.pi/agent/settings.json"
-node "$dir/mock-llm.mjs" &
-llm=$!
 
 at=http://127.0.0.1:34118
 start() {
@@ -38,6 +34,33 @@ start
 must "a stranger is turned away" "$(curl -s -o /dev/null -w '%{http_code}' $at/)" 401
 address=$(grep -o 'http://[^ ]*' "$HOME/app/log")
 must "the address lets a browser in" "$(curl -s -L -c "$HOME/app/jar" "$address")" 'id="root"'
+terminal() { call OpenTerminal "[\"local\",{\"cwd\":\"$HOME\",\"kind\":\"$1\",\"cols\":80,\"rows\":24}]" | sed 's/.*"id":"\([^"]*\)".*/\1/'; }
+finish() { # what a terminal printed in all, once what runs in it has ended
+	i=0
+	until call ReadTerminal "[\"local\",\"$1\",0]" | grep -q '"ended":true' || [ $i -gt 600 ]; do i=$((i + 1)); sleep 0.5; done
+	call ReadTerminal "[\"local\",\"$1\",0]" | sed 's/.*"data":"\([^"]*\)".*/\1/' | base64 -d | tail -n 25
+}
+if [ -n "${TERMUX_TEST_INSTALL-1}" ]; then
+	must "Pi is missing" "$(call PiStatus '["local"]')" '"install":"pkg install'
+	finish "$(terminal install)"
+	must "it is installed, with Node" "$(call PiStatus '["local"]')" '"version":"1.*"ok":true'
+	npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0 >/dev/null
+	must "an older one is seen" "$(call PiStatus '["local"]')" '"version":"1.10.0"'
+	finish "$(terminal update)"
+	newest=$(call PiLatest '["local"]' | sed 's/.*"version":"\([^"]*\)".*/\1/')
+	must "it updates itself" "$(call PiStatus '["local"]')" "\"version\":\"$newest\""
+fi
+echo "$(uname -m) Node $(node --version) Pi $(pi --version)"
+node "$dir/mock-llm.mjs" &
+llm=$!
+login=$(call StartLogin '["local","anthropic","api_key"]' | sed 's/.*"id":"\([^"]*\)".*/\1/')
+must "a key is asked for" "$(call ReadLogin "[\"local\",\"$login\",0]")" '"type":"secret"'
+call AnswerLogin "[\"local\",\"$login\",1,\"sk-none\"]" >/dev/null
+i=0
+until call ReadLogin "[\"local\",\"$login\",1]" | grep -q '"ended":true' || [ $i -gt 60 ]; do i=$((i + 1)); sleep 0.5; done
+must "and kept" "$(call Providers '["local"]' | sed 's/{"id"/\n&/g' | grep '"id":"anthropic"')" '"stored":"api_key"'
+call Logout '["local","anthropic"]' >/dev/null
+must "until it is removed" "$(cat "$HOME/.pi/agent/auth.json")" '^{}'
 must "Pi and Node are found" "$(call PiStatus '["local"]')" '"source":"path"'
 opened=$(call OpenSession "[\"local\",{\"cwd\":\"$HOME\"}]")
 must "a conversation opens" "$opened" '"state":"running"'
@@ -67,7 +90,6 @@ read_all() { # what a terminal printed, once it has $2 in it
 	done
 	echo "$out"
 }
-terminal() { call OpenTerminal "[\"local\",{\"cwd\":\"$HOME\",\"kind\":\"$1\",\"cols\":80,\"rows\":24}]" | sed 's/.*"id":"\([^"]*\)".*/\1/'; }
 shell=$(terminal shell)
 call WriteTerminal "[\"local\",\"$shell\",\"echo in-\$((40+2)) \$(tty)\\r\"]" >/dev/null
 must "a shell has a terminal" "$(read_all "$shell" "in-42 /dev/")" 'in-42 /dev/'

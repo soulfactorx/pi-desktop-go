@@ -4,6 +4,8 @@ import type { HostEntry, PiStatus, SessionSummary, StoredSession, Terminal } fro
 import { Access } from "./Access";
 import { Chat } from "./chat/Chat";
 import { Modal } from "./dialogs";
+import { PiPanel, type Tab } from "./PiPanel";
+import { Start } from "./Start";
 import { FolderPicker } from "./FolderPicker";
 import { History } from "./History";
 import { Hosts, isKeyProblem, keyCommand } from "./Hosts";
@@ -24,6 +26,8 @@ interface TrustQuestion {
   cwd: string;
   answer: (choice: "always" | "once" | "no" | undefined) => void;
 }
+
+const isReady = (s: PiStatus) => !!s.pi && s.node.ok;
 
 /** The machine whose conversations are shown, and what is to be done once it is. */
 interface Place {
@@ -66,6 +70,8 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
   const [sharing, setSharing] = useState(false);
   const [picking, setPicking] = useState(false);
   const [opening, setOpening] = useState("");
+  /** What is shown of Pi's own matters */
+  const [pi, setPi] = useState<Tab>();
   const [question, setQuestion] = useState<TrustQuestion>();
 
   const [terminals, setTerminals] = useState<Terminal[]>([]);
@@ -263,11 +269,16 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
     attempt(async () => {
       holdKeyboard();
       const opened = await bridge.openTerminal(host, { cwd, kind, cols: 80, rows: 24 });
-      first.current[opened.id] = kind === "pi" ? "/login\r" : command;
+      first.current[opened.id] = command;
       setTerminals((all) => [...all, opened]);
       setTerminal(opened.id);
       setPanel(true);
     });
+
+  const install = (kind: "install" | "update") => {
+    setPi(undefined);
+    void openTerminal(kind, "~");
+  };
 
   const begin = useRef(props.command);
   useEffect(() => {
@@ -289,6 +300,16 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
     }
     await refresh();
     setReaching(false);
+  };
+
+  const terminalEnded = (id: string) => {
+    setSignedIn((n) => n + 1);
+    const kind = terminals.find((t) => t.id === id)?.kind;
+    if (kind !== "install" && kind !== "update") return;
+    checkHost();
+    void bridge.piStatus(host).then((now) => {
+      if (isReady(now)) setPi(kind === "install" ? "login" : "pi");
+    }, () => {});
   };
 
   const closeTerminal = (id: string) =>
@@ -328,7 +349,7 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
 
   const current = list?.find((s) => s.sessionId === selected);
   const openFiles = new Set(list?.map((s) => s.sessionFile));
-  const piProblem = status && (status.piError || (!status.node.ok && status.node.error));
+  const piProblem = status && !isReady(status) && (status.piError || status.node.error || "Pi를 쓸 수 없습니다");
 
   return (
     <div className={`app${selected ? " open" : ""}${panel ? " with-terminal" : ""}`}>
@@ -391,6 +412,11 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
             {notices === "on" ? "알림 시험" : "작업이 끝나면 알림 받기"}
           </button>
         )}
+        {!viewer && status && (
+          <button className="ghost" title="Pi 업데이트와 로그인" onClick={() => setPi("pi")}>
+            Pi 관리
+          </button>
+        )}
         {afar ? (
           <button className="ghost" onClick={() => void bridge.logout()}>
             로그아웃
@@ -405,9 +431,9 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
             {tested}
           </p>
         )}
-        {status?.pi && (
-          <footer title={status.pi.cliPath}>
-            Pi {status.pi.version}
+        {status && (
+          <footer title={status.pi?.cliPath}>
+            Pi {status.pi?.version ?? "없음"}
             {version && ` · 앱 ${version.version}`}
           </footer>
         )}
@@ -450,19 +476,14 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
             </button>
           </div>
         )}
-        {piProblem && (
+        {selected && !viewer && piProblem && (
           <div className="banner error" role="alert">
-            <span>
-              {piProblem}
-              {status.piError && status.node.ok && (
-                <>
-                  <br />
-                  터미널에서 <code>npm install -g @earendil-works/pi-coding-agent</code> 를 실행하면 설치됩니다.
-                </>
-              )}
-            </span>
-            <button onClick={checkHost}>다시 확인</button>
+            <span>{piProblem}</span>
+            <button onClick={() => setPi("pi")}>Pi 설치</button>
           </div>
+        )}
+        {!selected && !viewer && status && list && (piProblem || (list.length === 0 && history.length === 0)) && (
+          <Start host={host} status={status} signedIn={signedIn} onInstall={() => install("install")} onRecheck={checkHost} onLogin={() => setPi("login")} />
         )}
         {selected ? (
           <Chat
@@ -473,6 +494,7 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
             signedIn={signedIn}
             onOpen={open}
             onRestart={restart}
+            onLogin={() => setPi("login")}
             onTerminal={(kind, cwd) => void openTerminal(kind, cwd)}
             onChanged={() => void refresh()}
             onBack={() => select("")}
@@ -489,13 +511,28 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
             onSelect={setTerminal}
             onNew={() => void openTerminal("shell", current?.cwd ?? terminals.at(-1)?.cwd ?? "~")}
             onCloseTerminal={(id) => void closeTerminal(id)}
-            onEnd={() => setSignedIn((n) => n + 1)}
+            onEnd={terminalEnded}
             onHide={hideTerminals}
           />
         )}
       </main>
       {picking && <FolderPicker host={host} onPick={(d) => void open(d)} onCancel={() => setPicking(false)} />}
       {managing && <Hosts hosts={props.hosts} onChanged={props.onHostsChanged} onGo={onGo} onClose={() => setManaging(false)} />}
+      {pi && status && (
+        <PiPanel
+          host={host}
+          tab={pi}
+          status={status}
+          onTab={setPi}
+          onInstall={install}
+          onPiScreen={() => {
+            setPi(undefined);
+            void openTerminal("pi", current?.cwd ?? "~", "/login\r");
+          }}
+          onSignedIn={() => setSignedIn((n) => n + 1)}
+          onClose={() => setPi(undefined)}
+        />
+      )}
       {sharing && <Access onClose={() => setSharing(false)} />}
       {closing && (
         <Modal label="작업 중인 대화를 닫을까요?" onClose={() => setClosing(undefined)}>

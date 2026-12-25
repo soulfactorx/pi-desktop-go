@@ -362,6 +362,9 @@ func piStatus() protocol.PiStatus {
 	if err != nil {
 		st.Node.Error = err.Error()
 	}
+	if pi == nil || err != nil {
+		st.Install = installCommand(err == nil)
+	}
 	st.Data.AgentDir = agentDir()
 	if info, err := os.Stat(agentDir()); err == nil && info.IsDir() {
 		st.Data.Exists = true

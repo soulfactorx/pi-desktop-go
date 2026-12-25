@@ -1,7 +1,6 @@
 package hostd
 
 import (
-	"bytes"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -120,18 +119,12 @@ func (s *session) start(p protocol.OpenParams, pi *protocol.PiLocation, node nod
 //go:embed pi-extension.ts
 var extension []byte
 
-var writingExtension sync.Mutex
-
 // extensionFile is where Pi reads our extension from. Without it a
 // conversation works all the same, but for moving in its tree.
 func extensionFile() string {
-	writingExtension.Lock()
-	defer writingExtension.Unlock()
-	file := filepath.Join(Home(), "pi-desktop-extension.ts")
-	if b, err := os.ReadFile(file); err != nil || !bytes.Equal(b, extension) {
-		if os.WriteFile(file, extension, 0o600) != nil {
-			return ""
-		}
+	file, err := ownFile("pi-desktop-extension.ts", extension)
+	if err != nil {
+		return ""
 	}
 	return file
 }

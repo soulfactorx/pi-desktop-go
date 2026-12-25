@@ -211,6 +211,37 @@ main .terminals { height: 42%; min-height: 160px; border-top: 1px solid var(--li
 .picker li button { width: 100%; text-align: left; background: none; border-color: transparent; }
 .picker li button:hover { background: var(--raised); }
 
+.good { color: var(--good); }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.start { margin: 24px auto; padding: 0 20px; max-width: 560px; overflow-y: auto; }
+.start h2 { font-size: 17px; }
+.start ol { padding-left: 20px; display: flex; flex-direction: column; gap: 14px; margin: 0; }
+.start li > * { display: block; overflow-wrap: anywhere; }
+.start li > .buttons { display: flex; margin-top: 6px; }
+.start li.done b { color: var(--good); }
+
+/* Pi's own matters */
+.manage { height: min(720px, 86vh); height: min(720px, 86dvh); }
+.manage > header { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); }
+.manage [role="tablist"] { display: flex; overflow-x: auto; min-width: 0; }
+.manage [role="tab"] { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--soft); }
+.manage [role="tab"][aria-selected="true"] { border-color: var(--accent); color: var(--text); font-weight: 600; }
+.page { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px; }
+.page > * { flex: none; }
+.page dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; }
+.page dt { color: var(--soft); }
+.page dd { margin: 0; overflow-wrap: anywhere; }
+.page h3 { font-size: 12px; color: var(--soft); margin: 6px 0 2px; }
+.provider { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.provider small { display: block; color: var(--soft); }
+.provider small.good { color: var(--good); }
+.provider .buttons { justify-content: flex-end; }
+.choices { display: flex; flex-direction: column; gap: 6px; }
+.choices button { text-align: left; white-space: normal; padding: 9px 12px; }
+.choices small { display: block; color: var(--soft); }
+.access code.url { font-size: 12px; }
+
 .back { display: none; }
 /* Samsung's phones say that they can hover. */
 @media (hover: none), (pointer: coarse) { .entry .close { opacity: 1; } }
@@ -243,6 +274,9 @@ main .terminals { height: 42%; min-height: 160px; border-top: 1px solid var(--li
   .terminals .hide { display: none; }
   .tab button { min-height: 40px; }
   .column { padding: 14px; }
+  .box.manage { width: 100vw; max-height: none; height: 100vh; height: 100dvh; border: 0; border-radius: 0; }
+  .manage button { min-height: 44px; }
+  .manage button.link { min-height: 0; }
   .bottom { padding-top: 0; }
   .composer textarea { padding: 10px 12px; }
   .composer .line button, .actions button { min-height: 44px; }

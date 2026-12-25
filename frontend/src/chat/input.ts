@@ -16,7 +16,7 @@ export const APP_COMMANDS: PiCommand[] = [
   { name: "tree", description: "대화의 갈래를 봅니다", source: "app" },
   { name: "new", description: "같은 폴더에서 새 대화를 엽니다", source: "app" },
   { name: "name", description: "대화의 이름을 바꿉니다", source: "app" },
-  { name: "login", description: "터미널에서 로그인합니다", source: "app" },
+  { name: "login", description: "구독 계정이나 API 키로 로그인합니다", source: "app" },
   { name: "reload", description: "설정·확장·스킬·프롬프트를 다시 읽습니다", source: "app" },
 ];
 

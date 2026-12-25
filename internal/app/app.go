@@ -105,6 +105,42 @@ func (a *App) PiStatus(host string) (protocol.PiStatus, error) {
 	return ask[protocol.PiStatus](a, host, protocol.PiStatusMethod, nil, quick)
 }
 
+// PiLatest is the newest Pi there is.
+func (a *App) PiLatest(host string) (protocol.PiLatest, error) {
+	return ask[protocol.PiLatest](a, host, protocol.PiLatestMethod, nil, quick)
+}
+
+// Providers lists the providers Pi knows, and which it is signed in to.
+func (a *App) Providers(host string) (json.RawMessage, error) {
+	return ask[json.RawMessage](a, host, protocol.AuthProviders, nil, time.Minute)
+}
+
+// Logout removes what is stored for a provider.
+func (a *App) Logout(host, provider string) error {
+	_, err := ask[any](a, host, protocol.AuthLogout, protocol.LoginStart{Provider: provider}, time.Minute)
+	return err
+}
+
+// StartLogin begins signing in to a provider: with an account (oauth) or a
+// key (api_key). What it asks and tells comes with ReadLogin.
+func (a *App) StartLogin(host, provider, kind string) (protocol.LoginRef, error) {
+	return ask[protocol.LoginRef](a, host, protocol.LoginStartMethod, protocol.LoginStart{Provider: provider, Type: kind}, quick)
+}
+
+func (a *App) ReadLogin(host, id string, after int) (protocol.LoginOutput, error) {
+	return ask[protocol.LoginOutput](a, host, protocol.LoginReadMethod, protocol.LoginRead{ID: id, After: after}, time.Minute)
+}
+
+func (a *App) AnswerLogin(host, id string, question int, value string) error {
+	_, err := ask[any](a, host, protocol.LoginAnswerMethod, protocol.LoginAnswer{ID: id, Question: question, Value: value}, quick)
+	return err
+}
+
+func (a *App) CancelLogin(host, id string) error {
+	_, err := ask[any](a, host, protocol.LoginCancelMethod, protocol.LoginRef{ID: id}, quick)
+	return err
+}
+
 func (a *App) Sessions(host string) ([]protocol.SessionSummary, error) {
 	now := time.Now().UnixMilli()
 	a.asked.Store(now)

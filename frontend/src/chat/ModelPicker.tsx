@@ -103,7 +103,7 @@ export function ModelPicker(props: {
         {models?.length === 0 && <p className="hint">쓸 수 있는 모델이 없습니다. 먼저 로그인하세요.</p>}
       </div>
       <div className="actions">
-        <button onClick={props.onLogin}>로그인 (터미널)</button>
+        <button onClick={props.onLogin}>로그인</button>
         <button onClick={props.onClose}>닫기</button>
       </div>
     </Modal>

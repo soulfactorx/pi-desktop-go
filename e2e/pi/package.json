@@ -1,0 +1,6 @@
+{
+  "name": "@earendil-works/pi-coding-agent",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": { "pi": "cli.mjs" }
+}
