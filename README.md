@@ -2,11 +2,11 @@
 
 [Pi 코딩 에이전트](https://pi.dev)의 데스크톱 앱입니다. [pi-desktop](https://github.com/soulfactorx/pi-desktop)(Electron)을 Go, [Wails v3](https://v3.wails.io), React로 다시 만드는 중입니다.
 
-지금은 **M2(호스트와 웹)** 단계입니다. 창이나 앱을 닫아도 진행 중인 답이 이어지고, 지난 대화 다시 열기, 대화의 갈래, 모델 고르기, 이미지 첨부, 터미널을 쓸 수 있습니다. 다음 단계는 [docs/DESIGN.md](docs/DESIGN.md)에 있습니다.
+지금은 **M3(Pi 관리)** 단계입니다. Pi 설치와 업데이트, 구독 계정이나 API 키 로그인을 화면에서 합니다. 창이나 앱을 닫아도 진행 중인 답이 이어지고, 지난 대화 다시 열기, 대화의 갈래, 모델 고르기, 이미지 첨부, 터미널을 쓸 수 있습니다. 다음 단계는 [docs/DESIGN.md](docs/DESIGN.md)에 있습니다.
 
 ## 필요한 것
 
-- **실행**: Node.js 22.19 이상, Pi (`npm install -g @earendil-works/pi-coding-agent`)
+- **실행**: Node.js 22.19 이상과 Pi. 없으면 앱이 처음에 설치를 안내합니다.
   - Linux: GTK 4.14 이상과 WebKitGTK 6.0 (Ubuntu 24.04 이상)
   - Windows: WebView2 (Windows 11에는 들어 있음)
 - **빌드**: Go 1.26 이상, Node.js 22 이상
@@ -27,8 +27,7 @@ go run ./cmd/build -os windows -arch amd64  # Windows용은 어디서나 빌드�
 Termux에서([GitHub나 F-Droid 판](https://github.com/termux/termux-app#installation)):
 
 ```sh
-pkg upgrade && pkg install nodejs-lts
-npm install -g --ignore-scripts @earendil-works/pi-coding-agent
+pkg upgrade && pkg install curl
 curl -fL https://github.com/soulfactorx/pi-desktop-go/releases/latest/download/pi-desktop-server-android-arm64.gz | gunzip > $PREFIX/bin/pi-desktop-server
 chmod 700 $PREFIX/bin/pi-desktop-server
 pi-desktop-server
@@ -36,7 +35,7 @@ pi-desktop-server
 
 그 뒤로는 스스로 업데이트합니다. 한 시간마다 새 릴리스를 찾아 받아 두고, 화면에서 **업데이트**를 누르거나 5분 넘게 보지 않으면 바뀝니다. 대화와 터미널은 끊기지 않습니다. 바로 앞 버전은 `pi-desktop-server.old`로 남습니다. 끄려면 `-no-update`로 켜세요.
 
-처음에는 폴더를 열고 대화 메뉴의 "Pi 로그인"에서 모델에 로그인합니다.
+처음에는 화면이 Node.js와 Pi 설치를 안내합니다. 그다음 **Pi 관리**의 로그인에서 구독 계정이나 API 키를 연결합니다.
 
 작업이 끝나거나 Pi가 물으면 휴대폰 알림이 옵니다. 화면 목록 아래의 "작업이 끝나면 알림 받기"를 한 번 누르면 켜집니다. 브라우저의 푸시 서비스(Chrome은 구글)를 거치므로 탭을 닫아도 오지만, 서버가 켜져 있고 인터넷에 붙어 있어야 합니다. 내용은 암호화해 보냅니다. [Termux:API 앱](https://github.com/termux/termux-api#installation)과 `pkg install termux-api`가 있으면 인터넷 없이 Termux의 알림으로 옵니다. 없어도 됩니다.
 

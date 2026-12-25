@@ -1,6 +1,8 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { once } from "node:events";
+import { createServer as createWebServer } from "node:http";
+import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,9 +14,9 @@ let port: number;
 let server: ChildProcess | undefined;
 
 /** Starts cmd/devserver (built by `npm test`), with a daemon of its own. */
-async function start() {
+async function start(more: Record<string, string> = {}) {
   server = spawn(join(root, "e2e", ".bin", "devserver"), ["-port", String(port), "-dist", join(root, "frontend", "dist")], {
-    env: { ...process.env, PATH: `${join(home, "bin")}:${process.env.PATH}`, PI_DESKTOP_GO_HOME: home, PI_CODING_AGENT_DIR: join(home, "agent"), PI_CODING_AGENT_SESSION_DIR: "", PI_DESKTOP_PI_CLI: join(root, "e2e", "fake-pi.mjs"), PI_DESKTOP_IDLE_SHUTDOWN_MS: "3000" },
+    env: { ...process.env, PATH: `${join(home, "bin")}:${process.env.PATH}`, PI_DESKTOP_GO_HOME: home, PI_CODING_AGENT_DIR: join(home, "agent"), PI_CODING_AGENT_SESSION_DIR: "", PI_DESKTOP_PI_CLI: join(root, "e2e", "pi", "cli.mjs"), PI_DESKTOP_IDLE_SHUTDOWN_MS: "3000", ...more },
     stdio: "inherit",
   });
   await expect.poll(() => fetch(`http://127.0.0.1:${port}/`).then((r) => r.status, () => 0)).toBe(200);
@@ -387,6 +389,54 @@ test("새 버전을 누르면 바뀌고, 화면이 쓰던 글을 두고 새로 �
   await expect(page.locator("footer")).toContainText("앱 0.1.2");
   await expect(page.getByRole("button", { name: "업데이트" })).toHaveCount(0);
   await expect(page.getByLabel("메시지", { exact: true })).toHaveValue("쓰던 글");
+});
+
+test("Pi가 없는 컴퓨터에서 화면만으로 설치하고, 로그인하고, 업데이트한다", async ({ page }) => {
+  test.skip(process.platform === "win32");
+  // The installer is Pi's own; what brings it is a stand-in.
+  mkdirSync(join(home, "bin"));
+  writeFileSync(join(home, "bin", "curl"), `#!/bin/sh\necho 'cp -r "${join(root, "e2e", "pi")}" "${join(home, "pi")}" && echo installed'\n`, { mode: 0o755 });
+  const registry = createWebServer((_, answer) => answer.end('{"version":"1.1.0"}')).listen(0, "127.0.0.1");
+  await once(registry, "listening");
+  await stop();
+  await start({ PI_DESKTOP_PI_CLI: join(home, "pi", "cli.mjs"), npm_config_registry: `http://127.0.0.1:${(registry.address() as AddressInfo).port}` });
+  await page.goto(url());
+  const guide = page.getByRole("region", { name: "시작하기" });
+  await expect(guide).toContainText("pi.dev/install.sh");
+  await guide.getByRole("button", { name: "Pi 설치" }).click();
+  await expect(page.locator(".xterm-rows")).toContainText("installed");
+
+  // Installed: signing in is next.
+  const panel = page.getByRole("dialog", { name: "Pi 관리" });
+  await panel.getByRole("region", { name: "구독 계정" }).getByRole("button", { name: "계정으로 로그인" }).click();
+  await panel.getByRole("button", { name: "Device code" }).click();
+  await expect(panel).toContainText("ABCD-1234");
+  await panel.getByRole("button", { name: "취소" }).click();
+  await panel.getByRole("button", { name: "계정으로 로그인" }).click();
+  await panel.getByRole("button", { name: "Browser" }).click();
+  await expect(panel).toContainText("https://example.com/login");
+  await panel.getByLabel("Paste the URL").fill("http://localhost:1455/?code=1");
+  await panel.getByRole("button", { name: "확인" }).click();
+  await expect(panel.getByRole("region", { name: "지금 쓸 수 있음" })).toContainText("계정으로 로그인됨");
+  await panel.getByRole("button", { name: "API 키" }).click();
+  await expect(panel.getByLabel("Enter API key")).toHaveAttribute("type", "password");
+  await panel.getByLabel("Enter API key").fill("sk-1");
+  await panel.getByLabel("Enter API key").press("Enter");
+  await expect(panel).toContainText("API 키 저장됨");
+  await panel.getByRole("button", { name: "로그아웃" }).click();
+  await expect(panel).not.toContainText("계정으로 로그인됨");
+  expect(JSON.parse(readFileSync(join(home, "agent", "auth.json"), "utf8"))).toEqual({ keys: { type: "api_key", key: "sk-1" } });
+
+  await panel.getByRole("tab", { name: "Pi" }).click();
+  await panel.getByRole("button", { name: "Pi 업데이트" }).click();
+  await expect(panel).toContainText("지금 버전이 가장 새것입니다");
+  await expect(page.locator("footer")).toContainText("Pi 1.1.0");
+  await panel.getByRole("button", { name: "닫기" }).click();
+  await expect(guide).toHaveCount(0);
+  await pickFolder(page);
+  await say(page, "첫 대화");
+  await expect(log(page)).toContainText("메아리: 첫 대화");
+  registry.close();
 });
 
 test("SSH로 다른 컴퓨터의 Pi를 쓰고, 연결이 끊겨도 빠짐없이 이어진다", async ({ page }) => {

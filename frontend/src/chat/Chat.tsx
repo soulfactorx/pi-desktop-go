@@ -25,6 +25,7 @@ export function Chat(props: {
   signedIn: number;
   onOpen: (cwd: string, sessionFile?: string) => Promise<void>;
   onRestart: (session: string, cwd: string, sessionFile?: string) => Promise<void>;
+  onLogin: () => void;
   onTerminal: (kind: "shell" | "pi", cwd: string) => void;
   /** The title may be another one now */
   onChanged: () => void;
@@ -71,7 +72,7 @@ export function Chat(props: {
     else if (command === "model") setPanel("model");
     else if (command === "tree") setPanel("tree");
     else if (command === "new") await props.onOpen(cwd);
-    else if (command === "login") props.onTerminal("pi", cwd);
+    else if (command === "login") props.onLogin();
     else if (command === "name") rest ? await rename(rest) : setPanel("name");
     else if (command === "reload") {
       if (!info.commands.some((c) => c.name === "desktop:reload")) throw new Error("이 대화의 Pi는 앱을 업데이트하기 전에 켜졌습니다. 메뉴에서 Pi를 다시 시작하세요");
@@ -127,7 +128,7 @@ export function Chat(props: {
               { label: "컨텍스트 요약하기", run: () => void compact(), disabled: ended || readOnly || chat.running },
               { label: "같은 폴더에서 새 대화", run: () => void props.onOpen(cwd), disabled: !cwd },
               { label: "이 폴더에서 터미널", run: () => props.onTerminal("shell", cwd), disabled: !cwd },
-              { label: "Pi 로그인 (터미널)", run: () => props.onTerminal("pi", cwd), disabled: !cwd },
+              { label: "Pi 화면 (터미널)", run: () => props.onTerminal("pi", cwd), disabled: !cwd },
               { label: "Pi 다시 시작", run: () => void run(props.onRestart(session, cwd, file)), disabled: !cwd || readOnly || chat.running },
             ]}
           />
@@ -178,7 +179,7 @@ export function Chat(props: {
             {info.loaded && !info.model && !viewer && (
               <div className="banner">
                 <span>쓸 모델이 없습니다. 로그인하거나 모델을 고르세요.</span>
-                <button onClick={() => props.onTerminal("pi", cwd)}>로그인</button>
+                <button onClick={props.onLogin}>로그인</button>
                 <button onClick={() => setPanel("model")}>모델 고르기</button>
               </div>
             )}
@@ -242,7 +243,7 @@ export function Chat(props: {
           }}
           onLogin={() => {
             setPanel(undefined);
-            props.onTerminal("pi", cwd);
+            props.onLogin();
           }}
           onClose={() => setPanel(undefined)}
         />

@@ -3,6 +3,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
+if (process.argv[2] === "update") {
+  const file = join(import.meta.dirname, "package.json");
+  writeFileSync(file, readFileSync(file, "utf8").replace('"1.0.0"', '"1.1.0"'));
+  console.log("updated");
+  process.exit(0);
+}
+
 const out = (record) => process.stdout.write(JSON.stringify(record) + "\n");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const messages = [];

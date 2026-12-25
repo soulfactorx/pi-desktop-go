@@ -11,6 +11,8 @@ const (
 	HostInfoMethod     = "host.info"
 	PiLocateMethod     = "pi.locate"
 	PiStatusMethod     = "pi.status"
+	PiLatestMethod     = "pi.latest"
+	AuthProviders      = "auth.providers"
 	SessionOpen        = "session.open"
 	SessionList        = "session.list"
 	SessionAttach      = "session.attach"
@@ -26,6 +28,13 @@ const (
 	TrustSet           = "trust.set"
 	DaemonStatusMethod = "daemon.status"
 	DaemonShutdown     = "daemon.shutdown"
+
+	// Not in pi-desktop: there one signs in on Pi's own screen.
+	AuthLogout        = "auth.logout"
+	LoginStartMethod  = "login.start"
+	LoginReadMethod   = "login.read"
+	LoginAnswerMethod = "login.answer"
+	LoginCancelMethod = "login.cancel"
 
 	// Not in pi-desktop: there the terminals belong to the app.
 	TerminalOpenMethod   = "terminal.open"
@@ -75,7 +84,9 @@ type PiStatus struct {
 	Pi       *PiLocation `json:"pi,omitempty"`
 	PiError  string      `json:"piError,omitempty"`
 	Node     NodeStatus  `json:"node"`
-	Data     DataStatus  `json:"data"`
+	// Install is what a terminal of the kind "install" runs, when something is missing.
+	Install string     `json:"install,omitempty"`
+	Data    DataStatus `json:"data"`
 }
 
 type NodeStatus struct {
@@ -271,9 +282,43 @@ type TrustSetParams struct {
 type Terminal struct {
 	ID        string `json:"id"`
 	Cwd       string `json:"cwd"`
-	Kind      string `json:"kind"` // shell, pi
+	Kind      string `json:"kind"` // shell, pi, install or update (of Pi)
 	StartedAt int64  `json:"startedAt"`
 	Ended     bool   `json:"ended"`
+}
+
+// PiLatest is the newest Pi there is.
+type PiLatest struct {
+	Version string `json:"version"`
+}
+
+// LoginStart signs in to a provider: Type is oauth (an account) or api_key.
+type LoginStart struct {
+	Provider string `json:"provider"`
+	Type     string `json:"type,omitempty"`
+}
+
+type LoginRef struct {
+	ID string `json:"id"`
+}
+
+type LoginRead struct {
+	ID    string `json:"id"`
+	After int    `json:"after"`
+}
+
+// LoginOutput is what a sign-in said after a place: the lines of
+// internal/hostd/pi-helper.mjs.
+type LoginOutput struct {
+	Said  []json.RawMessage `json:"said"`
+	Next  int               `json:"next"`
+	Ended bool              `json:"ended"`
+}
+
+type LoginAnswer struct {
+	ID       string `json:"id"`
+	Question int    `json:"question"`
+	Value    string `json:"value"`
 }
 
 type TerminalOpen struct {
