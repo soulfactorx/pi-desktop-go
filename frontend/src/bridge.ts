@@ -347,6 +347,18 @@ export interface AgentImported {
   servers: number;
 }
 export const agentImport = (host: string, look: boolean) => call<AgentImported>("AgentImport", host, look);
+export interface MateImported {
+  path: string;
+  exists: boolean;
+  duties: number;
+  inbox: number;
+  runs: number;
+  /** of the conversation */
+  lines: number;
+  skills: number;
+  servers: number;
+}
+export const mateImport = (host: string, look: boolean) => call<MateImported>("MateImport", host, look);
 /** What is left undefined is taken away: JSON would lose it */
 const plain = (args: unknown[]) => JSON.parse(JSON.stringify(args, (_key, value: unknown) => (value === undefined ? null : value))) as unknown[];
 export const mate = <T>(host: string, name: string, ...args: unknown[]) => call<T>("MateCall", host, { name, args: plain(args) });

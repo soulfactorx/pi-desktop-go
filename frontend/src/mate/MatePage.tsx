@@ -1,3 +1,4 @@
+import { Import } from "../agent/Import";
 import { Mcp } from "../agent/Mcp";
 import { Problem } from "../agent/parts";
 import { Skills } from "../agent/Skills";
@@ -24,6 +25,7 @@ const VIEWS: Record<Page, (props: { mate: Mate }) => React.ReactNode> = {
   mcp: ({ mate }) => <Mcp host={mate.host} of="mate" />,
   usage: ({ mate }) => <Usage host={mate.host} of="mate" />,
   settings: Settings,
+  import: ({ mate }) => <Import host={mate.host} of="mate" onDone={() => void mate.run(async () => {})} />,
 };
 
 /** One of Mate's pages. */

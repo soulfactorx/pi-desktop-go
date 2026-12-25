@@ -36,6 +36,7 @@ type mate struct {
 	home  string
 	stays time.Duration
 
+	away   sync.Mutex // held while the runner may not start
 	mu     sync.Mutex
 	run    *mateRunner
 	used   time.Time // when it was last asked for something, or needed
@@ -131,6 +132,8 @@ func (m *mate) tend(now time.Time) {
 
 // start gives the runner, which it starts if there is none.
 func (m *mate) start() (*mateRunner, error) {
+	m.away.Lock()
+	defer m.away.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.run != nil {
@@ -145,7 +148,9 @@ func (m *mate) start() (*mateRunner, error) {
 	go func() {
 		<-run.done
 		m.mu.Lock()
-		m.run = nil
+		if m.run == run {
+			m.run = nil
+		}
 		if !run.answered() {
 			m.failed = time.Now()
 		}
@@ -316,9 +321,15 @@ func (m *mate) stop() {
 	m.mu.Lock()
 	run := m.run
 	m.mu.Unlock()
-	if run != nil {
-		run.stop()
+	if run == nil {
+		return
 	}
+	run.stop()
+	m.mu.Lock()
+	if m.run == run {
+		m.run = nil
+	}
+	m.mu.Unlock()
 }
 
 func (m *mate) notes() []protocol.AgentTask {

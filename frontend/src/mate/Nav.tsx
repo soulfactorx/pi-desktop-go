@@ -11,6 +11,7 @@ export const PAGES = {
   mcp: "웹 검색·MCP",
   usage: "사용량",
   settings: "설정",
+  import: "가져오기",
 } as const;
 export type Page = keyof typeof PAGES;
 

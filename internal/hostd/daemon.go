@@ -260,6 +260,9 @@ func (d *daemon) handle(c *client) {
 	h(protocol.AgentImportMethod, params(func(p protocol.AgentImport) (any, error) {
 		return protocol.Later(func() (any, error) { return importAgent(p.Look) }), nil
 	}))
+	h(protocol.MateImportMethod, params(func(p protocol.AgentImport) (any, error) {
+		return protocol.Later(func() (any, error) { return d.mate.copyOld(p.Look) }), nil
+	}))
 	h(protocol.AgentTasksMethod, func(json.RawMessage) (any, error) {
 		return append(d.scheduler.tasks(), d.mate.notes()...), nil
 	})

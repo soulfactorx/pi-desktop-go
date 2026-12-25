@@ -26,6 +26,7 @@ const (
 	AgentTasksMethod   = "agent.tasks"
 	AgentImportMethod  = "agent.import"
 	MateCallMethod     = "mate.call"
+	MateImportMethod   = "mate.import"
 	SessionOpen        = "session.open"
 	SessionList        = "session.list"
 	SessionAttach      = "session.attach"
@@ -354,9 +355,21 @@ type PiLatest struct {
 	Version string `json:"version"`
 }
 
-// AgentImport asks for the agent's data of Pi Desktop from before this app.
+// AgentImport asks for the agent's data, or Mate's, of Pi Desktop from before this app.
 type AgentImport struct {
 	Look bool `json:"look"` // only count what there is
+}
+
+// MateImported is how much was missing here and copied.
+type MateImported struct {
+	Path    string `json:"path"`
+	Exists  bool   `json:"exists"`
+	Duties  int    `json:"duties"`
+	Inbox   int    `json:"inbox"`
+	Runs    int    `json:"runs"`
+	Lines   int    `json:"lines"` // of the conversation
+	Skills  int    `json:"skills"`
+	Servers int    `json:"servers"`
 }
 
 // AgentImported is how much was missing here and copied.
