@@ -43,9 +43,44 @@ id=$(echo "$opened" | sed 's/.*"sessionId":"\([^"]*\)".*/\1/')
 must "Pi takes a prompt" "$(call Send "[\"local\",\"$id\",{\"type\":\"prompt\",\"message\":\"안녕\"}]")" '"success":true'
 must "the answer streams" "$(timeout 15 curl -sN -b "$HOME/app/jar" "$at/api/stream?host=local&session=$id" | timeout 12 sed '/agent_settled\|답합니다"/q')" '답합니다'
 must "a command runs" "$(call Send "[\"local\",\"$id\",{\"type\":\"bash\",\"command\":\"echo from-\$((40+2))\"}]")" 'from-42'
+send() { call Send "[\"local\",\"$id\",$1]"; }
+
+must "usage is told" "$(send '{"type":"get_session_stats"}')" '"contextUsage"'
+send '{"type":"set_session_name","name":"이름"}' >/dev/null
+must "the history has it" "$(call History '["local"]')" '"name":"이름"'
+entry=$(send '{"type":"get_fork_messages"}' | sed 's/.*"entryId":"\([^"]*\)".*/\1/')
+must "to another place in the tree" "$(send "{\"type\":\"prompt\",\"message\":\"/desktop:tree {\\\"target\\\":\\\"$entry\\\"}\"}")" '"handled"'
+case "$(send '{"type":"get_messages"}')" in *답합니다*) echo "FAILED: still in the old place"; exit 1 ;; esac
+echo '{"providers":{"mock":{"baseUrl":"http://127.0.0.1:18080/v1","api":"openai-completions","apiKey":"x","models":[{"id":"m"},{"id":"added"}]}}}' >"$HOME/.pi/agent/models.json"
+send '{"type":"prompt","message":"/desktop:models"}' >/dev/null
+must "models are read again" "$(send '{"type":"get_available_models"}')" '"id":"added"'
+
+read_all() { # what a terminal printed, once it has $2 in it
+	i=0
+	while [ $i -lt 40 ]; do
+		i=$((i + 1))
+		out=$(call ReadTerminal "[\"local\",\"$1\",0]" | sed 's/.*"data":"\([^"]*\)".*/\1/' | base64 -d)
+		case "$out" in *"$2"*) break ;; esac
+		sleep 0.5
+	done
+	echo "$out"
+}
+terminal() { call OpenTerminal "[\"local\",{\"cwd\":\"$HOME\",\"kind\":\"$1\",\"cols\":80,\"rows\":24}]" | sed 's/.*"id":"\([^"]*\)".*/\1/'; }
+shell=$(terminal shell)
+call WriteTerminal "[\"local\",\"$shell\",\"echo in-\$((40+2)) \$(tty)\\r\"]" >/dev/null
+must "a shell has a terminal" "$(read_all "$shell" "in-42 /dev/")" 'in-42 /dev/'
+screen=$(terminal pi)
+read_all "$screen" '(mock)' >/dev/null
+sleep 1
+call WriteTerminal "[\"local\",\"$screen\",\"/login\\r\"]" >/dev/null
+must "Pi's own screen signs in" "$(read_all "$screen" 'authentication')" 'authentication'
+call CloseTerminal "[\"local\",\"$screen\"]" >/dev/null
+
 kill $server
 wait $server || true
 start
+must "the terminal outlives it too" "$(call Terminals '["local"]')" "$shell"
+call CloseTerminal "[\"local\",\"$shell\"]" >/dev/null
 must "the conversation outlives the server" "$(call Sessions '["local"]')" "$id"
 call CloseSession "[\"local\",\"$id\"]" >/dev/null
 kill $server $llm

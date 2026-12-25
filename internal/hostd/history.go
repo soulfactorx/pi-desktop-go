@@ -16,6 +16,7 @@ import (
 const (
 	historyLimit = 200
 	firstChars   = 200
+	noMessages   = "(no messages)" // as Pi says it
 )
 
 // storedFile is what one session file told, kept until the file changes.
@@ -226,7 +227,7 @@ func readStored(path string, changed time.Time) *protocol.StoredSession {
 		info.Modified = info.Created
 	}
 	if info.FirstMessage == "" {
-		info.FirstMessage = "(no messages)" // as Pi says it
+		info.FirstMessage = noMessages
 	}
 	if r := []rune(info.FirstMessage); len(r) > firstChars {
 		info.FirstMessage = string(r[:firstChars])

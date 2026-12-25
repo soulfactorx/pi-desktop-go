@@ -28,6 +28,9 @@ const (
 const (
 	bashStart = "pi_desktop_bash_start"
 	bashEnd   = "pi_desktop_bash_end"
+	// Replaced: the conversation is another one from here on (another file,
+	// or another branch); what came before says nothing about it.
+	replaced = protocol.ReplacedEvent
 )
 
 // switching are the commands after which the same Pi is in another session file.
@@ -109,12 +112,7 @@ func (s *session) start(p protocol.OpenParams, pi *protocol.PiLocation, node nod
 		}
 		return err
 	}
-	s.mu.Lock()
-	s.name = strings.TrimSpace(st.SessionName)
-	if st.SessionFile != "" {
-		s.file = st.SessionFile
-	}
-	s.mu.Unlock()
+	s.moved(st)
 	go s.watchDiagnostics()
 	return nil
 }
@@ -136,6 +134,23 @@ func extensionFile() string {
 		}
 	}
 	return file
+}
+
+// moved notes the file Pi is in, and reads from it what to call the session.
+func (s *session) moved(st piState) {
+	var stored *protocol.StoredSession
+	if st.SessionFile != "" {
+		stored = readStored(st.SessionFile, time.Now())
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.name, s.first = strings.TrimSpace(st.SessionName), ""
+	if st.SessionFile != "" {
+		s.file = st.SessionFile
+	}
+	if stored != nil && stored.FirstMessage != noMessages {
+		s.first = shorten(stored.FirstMessage)
+	}
 }
 
 type piState struct {
@@ -164,7 +179,12 @@ func (s *session) state() (piState, error) {
 // which is Pi's own response as it is.
 func (s *session) send(cmd command) (protocol.Later, error) {
 	kind := text(cmd["type"])
+	tree := kind == "prompt" && strings.HasPrefix(text(cmd["message"]), "/desktop:tree ")
 	wait := defaultWait
+	switch kind {
+	case "prompt", "compact": // an extension's command, or a summary, takes its time
+		wait = 0
+	}
 	var bashID string
 	var before func(string)
 	if kind == "bash" {
@@ -192,15 +212,11 @@ func (s *session) send(cmd command) (protocol.Later, error) {
 		}
 		if r.Success {
 			switch {
-			case slices.Contains(switching, kind):
+			case slices.Contains(switching, kind), tree:
 				if st, err := s.state(); err == nil {
-					s.mu.Lock()
-					s.name, s.first = strings.TrimSpace(st.SessionName), ""
-					if st.SessionFile != "" {
-						s.file = st.SessionFile
-					}
-					s.mu.Unlock()
+					s.moved(st)
 				}
+				s.record(rawJSON(map[string]string{"type": replaced}))
 			case kind == "set_session_name":
 				s.mu.Lock()
 				s.name = strings.TrimSpace(text(cmd["name"]))
@@ -311,7 +327,7 @@ func (s *session) record(raw json.RawMessage) {
 	case "message_start":
 		s.open = s.journal.seq + 1
 		if e.Message.Role == "user" && s.first == "" {
-			s.first = title(e.Message.Content)
+			s.first = shorten(contentText(e.Message.Content))
 		}
 	case "extension_ui_request":
 		if e.ID != "" && slices.Contains([]string{"select", "confirm", "input", "editor"}, e.Method) {
@@ -413,17 +429,7 @@ func readOnly(cmd command) bool {
 	return strings.HasPrefix(t, "get_") || t == "export_html"
 }
 
-func title(content json.RawMessage) string {
-	t := text(content)
-	if t == "" {
-		var parts []struct {
-			Text string `json:"text"`
-		}
-		_ = json.Unmarshal(content, &parts)
-		for _, p := range parts {
-			t += " " + p.Text
-		}
-	}
+func shorten(t string) string {
 	r := []rune(strings.Join(strings.Fields(t), " "))
 	if len(r) > titleChars {
 		return string(r[:titleChars]) + "…"

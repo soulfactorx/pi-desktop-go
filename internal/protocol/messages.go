@@ -44,6 +44,10 @@ const (
 	SessionWriterChanged = "session.writerChanged"
 )
 
+// ReplacedEvent in a session's journal: the conversation is another one from
+// here on. Who follows it has to begin again with a snapshot.
+const ReplacedEvent = "pi_desktop_replaced"
+
 type HostInfo struct {
 	ProtocolVersion int    `json:"protocolVersion"`
 	AgentVersion    string `json:"agentVersion"`

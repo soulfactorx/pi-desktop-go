@@ -266,6 +266,9 @@ func (h *Host) onEvent(raw json.RawMessage) {
 	}
 	s.last = n.Seq
 	s.entries = append(s.entries, n.Entry)
+	if e.Type == protocol.ReplacedEvent {
+		s.entries = nil // so that every follower asks for a snapshot
+	}
 	if len(s.entries) > keep+keep/4 {
 		s.entries = slices.Clone(s.entries[len(s.entries)-keep:])
 	}
