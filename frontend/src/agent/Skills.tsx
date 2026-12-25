@@ -5,9 +5,10 @@ import { useAgent } from "./useAgent";
 
 const NEW: SkillInput = { name: "", description: "", instructions: "", modelInvocation: true };
 
-/** The agent's own skills, apart from Pi's. */
-export function Skills({ host }: { host: string }) {
-  const { call, run, problem, busy } = useAgent(host);
+/** The agent's own skills or Mate's, apart from Pi's. */
+export function Skills({ host, of }: { host: string; of?: "agent" | "mate" }) {
+  const { call, run, problem, busy } = useAgent(host, of);
+  const who = of === "mate" ? "Mate" : "Agent";
   const [skills, setSkills] = useState<SkillView[]>();
   const [draft, setDraft] = useState<SkillInput & { previous?: string }>();
   const load = useCallback(async () => setSkills(await call<SkillView[]>("skillsList")), [call]);
@@ -28,7 +29,7 @@ export function Skills({ host }: { host: string }) {
         <textarea aria-label="일하는 순서" placeholder="일하는 순서를 적습니다" value={draft.instructions} onChange={(e) => setDraft({ ...draft, instructions: e.target.value })} />
         <label className="check">
           <input type="checkbox" checked={draft.modelInvocation} onChange={(e) => setDraft({ ...draft, modelInvocation: e.target.checked })} />
-          <span>Agent가 알아서 고를 수 있게 하기</span>
+          <span>{who}가 알아서 고를 수 있게 하기</span>
         </label>
         <Problem text={problem} />
         <div className="actions">
@@ -46,7 +47,7 @@ export function Skills({ host }: { host: string }) {
   }
   return (
     <div className="page">
-      <p className="hint">되풀이하는 일의 순서입니다. Pi의 스킬과는 따로 두고, 바꾼 것은 새 대화부터 쓰입니다. 대화에서 “스킬로 만들어 줘”라고 해도 됩니다.</p>
+      <p className="hint">되풀이하는 일의 순서입니다. Pi의 스킬과는 따로 두고, 바꾼 것은 {of ? "다음 실행부터" : "새 대화부터"} 쓰입니다.{!of && " 대화에서 “스킬로 만들어 줘”라고 해도 됩니다."}</p>
       <Problem text={problem} />
       {!skills && !problem && <p className="hint">읽는 중…</p>}
       {skills?.length === 0 && <p className="hint">아직 스킬이 없습니다.</p>}

@@ -273,6 +273,28 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .page section > .buttons { margin-top: 6px; }
 .access code.url { font-size: 12px; }
 
+/* Mate */
+.entry > button.plain { display: flex; justify-content: space-between; }
+.entry .mark { color: var(--accent); font-size: 12px; }
+.sidebar .stop { color: var(--bad); margin-top: 10px; }
+.mate .question > :first-child { flex: 1 0 100%; min-width: 0; }
+.mate .run .tool summary { padding: 6px 12px; }
+.mate > .problem { margin: 10px 20px 0; }
+.mate > .page { width: 100%; max-width: 820px; margin: 0 auto; padding: 16px 20px; }
+.mate .page h2 { font-size: 17px; margin: 0; }
+.mate .page p { margin: 0; }
+.mate .page section { display: flex; flex-direction: column; gap: 8px; }
+.mate .page label:not(.check) > input, .mate .page label:not(.check) > textarea, .mate .page label > .pair { margin-top: 6px; }
+.mate .page textarea { resize: vertical; }
+.mate .page .check { color: var(--text); }
+.mate .page .check br + * { color: var(--soft); }
+.item { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+.item > small, .run small { color: var(--soft); }
+.item .problem, .run .problem { margin: 0; }
+.run { border-bottom: 1px solid var(--line); }
+.run > * { margin-bottom: 8px !important; }
+.days button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
 .back { display: none; }
 /* Samsung's phones say that they can hover. */
 @media (hover: none), (pointer: coarse) { .entry .close { opacity: 1; } }
@@ -281,7 +303,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 @media (max-width: 620px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .app:not(.open) main { order: -1; }
-  .app:not(.open) .empty { display: none; }
+  .app:not(.open) .empty, .app:not(.open) .mate { display: none; }
   .app.open { grid-template-rows: minmax(0, 1fr); }
   .app.open .sidebar { display: none; }
   .sidebar { border-right: 0; padding: 14px; }
@@ -311,6 +333,11 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
   .setting { grid-template-columns: minmax(0, 1fr); }
   .setting .problem { grid-column: 1; }
   .manage button.link { min-height: 0; }
+  .mate .page button, .mate .page select, .mate .page summary, .sidebar .stop { min-height: 44px; }
+  .mate .page button.link { min-height: 0; }
+  .mate > .page { padding: 14px; }
+  .mate .provider { flex-wrap: wrap; }
+  .mate .provider > .check { flex: 1 0 100%; }
   .bottom { padding-top: 0; }
   .composer textarea { padding: 10px 12px; }
   .composer .line button, .actions button { min-height: 44px; }

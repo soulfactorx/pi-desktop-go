@@ -105,6 +105,9 @@ func newTasks(before, list []protocol.AgentTask) []Notice {
 			continue
 		}
 		text := map[string]string{"done": "예약한 일을 마쳤습니다", "failed": "예약한 일을 하지 못했습니다", "waiting": "다른 에이전트가 맡긴 일입니다. 승인을 기다립니다"}[t.Status]
+		if t.Text != "" {
+			text = t.Text
+		}
 		notices = append(notices, Notice{Title: t.Title, Text: text})
 	}
 	return notices

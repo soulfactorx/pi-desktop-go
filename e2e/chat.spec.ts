@@ -235,6 +235,42 @@ test("Agent 작업 공간의 대화는 따로 있고, 실행하기 전에 묻는
   await expect(log(page)).toContainText("답: 항상 허용");
 });
 
+// Mate itself is tried with a real Pi in scripts/termux/test.sh; here only its pages.
+test("Mate의 인박스를 처리하고, 비상 정지하고 푼다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  const asked: [string, unknown[]][] = [];
+  const now = {
+    chat: { lines: [], pending: 0 },
+    config: { paused: false },
+    duties: [],
+    inbox: [{ id: "i1", dutyId: "d", dutyName: "아침 정리", runId: "r", createdAt: 1, title: "볼 것", summary: "요약", severity: "info" }],
+    runs: [],
+    runner: { alive: true },
+    lock: undefined as unknown,
+  };
+  await page.route("**/api/call/MateCall", async (route) => {
+    const [, { name, args }] = route.request().postDataJSON();
+    if (name !== "overview") asked.push([name, args]);
+    if (name === "setInbox") now.inbox = [];
+    if (name === "emergencyStop") now.lock = { at: 1, by: "app" };
+    if (name === "emergencyUnlock") now.lock = undefined;
+    await route.fulfill({ json: name === "overview" ? now : null });
+  });
+  await page.goto(url());
+  await page.getByRole("radio", { name: "Mate" }).click();
+  await nav(page).getByRole("button", { name: /인박스/ }).click();
+  await expect(page.getByRole("article")).toContainText("볼 것");
+  await page.getByRole("article").getByRole("button", { name: "확인함" }).click();
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await page.getByRole("button", { name: "목록으로" }).click();
+  await page.getByRole("button", { name: "비상 정지" }).click();
+  await nav(page).getByRole("button", { name: /대화/ }).click();
+  await page.getByLabel("확인 글").fill("잠금 해제");
+  await page.getByRole("button", { name: "잠금 풀기" }).click();
+  await expect(page.getByLabel("Mate에게 할 말")).toBeVisible();
+  expect(asked.map(([name]) => name).slice(-2)).toEqual(["emergencyStop", "emergencyUnlock"]);
+});
+
 test("앞의 질문부터 다시 하고, 새 대화로 나눈다", async ({ page, context }) => {
   await openFolder(page);
   for (const text of ["하나", "둘"]) {

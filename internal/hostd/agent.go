@@ -25,11 +25,13 @@ const agentSpace = "agent"
 
 // agentHome is where the agent's own things are kept: beside Home, or in it
 // when that is another one than usual, as what is beside is not ours then.
-func agentHome() string {
+func agentHome() string { return spaceHome("agent") }
+
+func spaceHome(space string) string {
 	if os.Getenv(HomeEnv) != "" {
-		return filepath.Join(Home(), "agent-space")
+		return filepath.Join(Home(), space+"-space")
 	}
-	return filepath.Join(filepath.Dir(Home()), "agent")
+	return filepath.Join(filepath.Dir(Home()), space)
 }
 
 // agentKit writes the extensions out for Pi to load, once for each version

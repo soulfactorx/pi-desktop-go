@@ -174,6 +174,12 @@ func (a *App) AgentCall(host string, p protocol.AgentCall) (json.RawMessage, err
 	return ask[json.RawMessage](a, host, protocol.AgentCallMethod, p, 2*time.Minute)
 }
 
+// MateCall reads and changes what Mate has: its duties, inbox, conversation
+// and settings. Installing a package may take long.
+func (a *App) MateCall(host string, p protocol.AgentCall) (json.RawMessage, error) {
+	return ask[json.RawMessage](a, host, protocol.MateCallMethod, p, 15*time.Minute)
+}
+
 // AgentImport copies the agent's data of Pi Desktop from before this app, or
 // with look only counts what there is.
 func (a *App) AgentImport(host string, look bool) (protocol.AgentImported, error) {

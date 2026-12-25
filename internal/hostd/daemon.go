@@ -47,6 +47,7 @@ type daemon struct {
 	logins    logins
 	latest    latest
 	scheduler scheduler
+	mate      mate
 
 	// Locked before a session's own lock, never after it.
 	mu       sync.Mutex
@@ -73,6 +74,7 @@ func RunDaemon() error {
 	d := &daemon{token: random(32), build: Build(), started: time.Now(), idle: idleShutdown, stop: make(chan string, 1),
 		clients: map[*client]bool{}, sessions: map[string]*session{}}
 	d.scheduler.wake = make(chan struct{}, 1)
+	d.mate.d, d.mate.home, d.mate.stays = d, mateHome(), schedulerStays
 	d.terminals.ended = d.checkIdle
 	if ms, err := strconv.Atoi(os.Getenv("PI_DESKTOP_IDLE_SHUTDOWN_MS")); err == nil && ms > 0 {
 		d.idle = time.Duration(ms) * time.Millisecond
@@ -129,6 +131,7 @@ func RunDaemon() error {
 	wg.Go(d.terminals.stop)
 	wg.Go(d.logins.stop)
 	wg.Go(d.scheduler.stop)
+	wg.Go(d.mate.stop)
 	for _, s := range sessions {
 		wg.Go(s.pi.stop)
 	}
@@ -209,7 +212,7 @@ func (d *daemon) checkIdle() {
 }
 
 func (d *daemon) isIdle() bool {
-	if len(d.clients) > 0 || d.terminals.count() > 0 || d.scheduler.running() {
+	if len(d.clients) > 0 || d.terminals.count() > 0 || d.scheduler.running() || d.mate.running() {
 		return false
 	}
 	for _, s := range d.sessions {
@@ -257,7 +260,12 @@ func (d *daemon) handle(c *client) {
 	h(protocol.AgentImportMethod, params(func(p protocol.AgentImport) (any, error) {
 		return protocol.Later(func() (any, error) { return importAgent(p.Look) }), nil
 	}))
-	h(protocol.AgentTasksMethod, func(json.RawMessage) (any, error) { return d.scheduler.tasks(), nil })
+	h(protocol.AgentTasksMethod, func(json.RawMessage) (any, error) {
+		return append(d.scheduler.tasks(), d.mate.notes()...), nil
+	})
+	h(protocol.MateCallMethod, params(func(p protocol.AgentCall) (any, error) {
+		return protocol.Later(func() (any, error) { return d.mate.call(p) }), nil
+	}))
 	h(protocol.PiModelsMethod, func(json.RawMessage) (any, error) {
 		return protocol.Later(func() (any, error) { return askHelper("models") }), nil
 	})
