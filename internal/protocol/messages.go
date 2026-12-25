@@ -9,6 +9,7 @@ const Version = 1
 // come with the features that need them (docs/DESIGN.md).
 const (
 	HostInfoMethod     = "host.info"
+	HostLog            = "host.log"
 	PiLocateMethod     = "pi.locate"
 	PiStatusMethod     = "pi.status"
 	PiLatestMethod     = "pi.latest"

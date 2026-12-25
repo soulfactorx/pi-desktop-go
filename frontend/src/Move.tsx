@@ -135,6 +135,7 @@ function Skipped({ list }: { list: string[] }) {
 }
 
 function Largest({ stats }: { stats: TransferFileStats }) {
+  if (stats.largest.length === 0) return null;
   return (
     <details>
       <summary>큰 파일</summary>

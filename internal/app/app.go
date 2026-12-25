@@ -100,6 +100,11 @@ func (a *App) HostInfo(host string) (protocol.HostInfo, error) {
 	return ask[protocol.HostInfo](a, host, protocol.HostInfoMethod, nil, quick)
 }
 
+// HostLog is the end of what the daemon wrote down of its work.
+func (a *App) HostLog(host string) (string, error) {
+	return ask[string](a, host, protocol.HostLog, nil, quick)
+}
+
 // PiStatus tells whether Pi and Node are there.
 func (a *App) PiStatus(host string) (protocol.PiStatus, error) {
 	return ask[protocol.PiStatus](a, host, protocol.PiStatusMethod, nil, quick)

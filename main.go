@@ -153,7 +153,7 @@ func (d *Desktop) NewWindow() {
 	d.mu.Unlock()
 	w := d.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name: name, Title: "Pi Desktop", Width: 1180, Height: 800, MinWidth: 520, MinHeight: 400,
-		URL: "/?desktop=1",
+		URL: "/?desktop=1", DevToolsEnabled: true,
 	})
 	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if d.tray && !d.quitting.Load() && len(d.app.Window.GetAll()) == 1 {
@@ -167,6 +167,13 @@ func (d *Desktop) NewWindow() {
 func (d *Desktop) PickFolder() (string, error) {
 	return d.app.Dialog.OpenFile().CanChooseFiles(false).CanChooseDirectories(true).CanCreateDirectories(true).
 		SetTitle("작업 폴더 고르기").PromptForSingleSelection()
+}
+
+// Inspect opens the web view's own developer tools.
+func (d *Desktop) Inspect() {
+	if w := d.app.Window.Current(); w != nil {
+		w.OpenDevTools()
+	}
 }
 
 // OpenURL opens a web address in the user's browser.

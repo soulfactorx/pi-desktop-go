@@ -3,13 +3,14 @@ import { Modal } from "../dialogs";
 import { Import } from "./Import";
 import { Knowledge } from "./Knowledge";
 import { Mcp } from "./Mcp";
+import { Numbers } from "./Numbers";
 import { Peers } from "./Peers";
 import { Rules } from "./Rules";
 import { Skills } from "./Skills";
 import { Tasks } from "./Tasks";
 import { Usage } from "./Usage";
 
-const PAGES = { tasks: ["작업·예약", Tasks], knowledge: ["지식", Knowledge], skills: ["스킬", Skills], mcp: ["웹 검색·MCP", Mcp], rules: ["승인", Rules], usage: ["사용량", Usage], peers: ["다른 Agent", Peers], import: ["가져오기", Import] } as const;
+const PAGES = { tasks: ["작업·예약", Tasks], knowledge: ["지식", Knowledge], skills: ["스킬", Skills], mcp: ["웹 검색·MCP", Mcp], rules: ["승인", Rules], usage: ["사용량", Usage], peers: ["다른 Agent", Peers], import: ["가져오기", Import], numbers: ["세부 수치", Numbers] } as const;
 type Name = keyof typeof PAGES;
 
 /** What the agent keeps on one machine. */

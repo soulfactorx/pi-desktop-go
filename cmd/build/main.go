@@ -110,7 +110,7 @@ func build(goos, goarch string, onlyHost, server, noUI bool, version string) err
 	} else {
 		env = append(env, "CGO_ENABLED=1")
 	}
-	return run(".", env, "go", "build", "-tags", "production", "-trimpath", "-ldflags", flags,
+	return run(".", env, "go", "build", "-tags", "production,devtools", "-trimpath", "-ldflags", flags,
 		"-o", filepath.Join("build", "bin", "pi-desktop"+exe), ".")
 }
 

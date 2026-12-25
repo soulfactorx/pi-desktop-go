@@ -6,6 +6,7 @@ import { AgentPanel } from "./agent/AgentPanel";
 import { Chat } from "./chat/Chat";
 import { Modal } from "./dialogs";
 import { PiPanel, type Tab } from "./PiPanel";
+import { ReportBox } from "./ReportBox";
 import { MoveIn, MoveOut } from "./Move";
 import { MatePage } from "./mate/MatePage";
 import { Nav } from "./mate/Nav";
@@ -147,6 +148,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
 
   // This page came from the version that ran then. Once another runs, it
   // loads again; what was being written is kept (Composer).
+  const [reporting, setReporting] = useState(false);
   const [version, setVersion] = useState<{ version: string; ready?: string }>();
   const checkVersion = useCallback(async () => {
     const now = await bridge.updateStatus();
@@ -476,6 +478,11 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             다른 기기에서 접속
           </button>
         )}
+        {!viewer && (
+          <button className="ghost" onClick={() => setReporting(true)}>
+            문제 알리기
+          </button>
+        )}
         {tested && (
           <p className="hint" role="status">
             {tested}
@@ -592,6 +599,19 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
           folders={[...new Set([current, ...(list ?? []), ...history].flatMap((s) => s?.cwd ?? []))].slice(0, 20)}
           onModelsChanged={() => setSignedIn((n) => n + 1)}
           onClose={() => setPi(undefined)}
+        />
+      )}
+      {reporting && (
+        <ReportBox
+          host={host}
+          about={[
+            ["앱", `${version?.version ?? "?"} (${bridge.isDesktop ? "창" : "브라우저"})`],
+            ["Pi", status?.pi?.version ?? "없음"],
+            ["Node", status?.node.version ?? "없음"],
+            ["컴퓨터", `${status?.platform ?? "?"}${here?.ssh ? ", SSH로" : ""}`],
+            ["보던 곳", `${space === "agent" ? "Agent" : mates ? "Mate" : "Pi"}${selected ? ", 대화" : ""}`],
+          ]}
+          onClose={() => setReporting(false)}
         />
       )}
       {leaving && <MoveOut host={host} path={leaving} onClose={() => setLeaving("")} />}

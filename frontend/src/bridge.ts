@@ -4,6 +4,7 @@
  * browser. Nothing else in the UI knows which of the two it runs in.
  */
 
+import { note } from "./report";
 import type { SessionBundleSummary, SessionExportPlan, SessionImportResult } from "../../agentkit/host-agent/src/transfer-types";
 
 /** Set in the address of the desktop's windows (main.go). */
@@ -14,6 +15,15 @@ const runtime = isDesktop ? import("@wailsio/runtime") : undefined;
 const MODULE = "github.com/soulfactorx/pi-desktop-go/";
 
 async function call<T>(method: string, ...args: unknown[]): Promise<T> {
+  try {
+    return await ask<T>(method, args);
+  } catch (e) {
+    note(`${method}: ${e instanceof Error ? e.message : String(e)}`);
+    throw e;
+  }
+}
+
+async function ask<T>(method: string, args: unknown[]): Promise<T> {
   if (runtime) return native<T>(`${MODULE}internal/app.App.${method}`, args);
   const response = await fetch(`/api/call/${method}`, {
     method: "POST",
@@ -303,6 +313,7 @@ export const reconnect = (host: string) => call<void>("Reconnect", host);
 /** The version that runs, and a newer one that waits to be started. */
 export const updateStatus = () => call<{ version: string; ready?: string }>("UpdateStatus");
 export const applyUpdate = () => call<void>("ApplyUpdate");
+export const hostLog = (host: string) => call<string>("HostLog", host);
 export const piStatus = (host: string) => call<PiStatus>("PiStatus", host);
 export const piLatest = (host: string) => call<{ version: string }>("PiLatest", host);
 export const providers = (host: string) => call<Provider[]>("Providers", host);
@@ -456,6 +467,9 @@ export const pickFolder = isDesktop ? () => native<string>("main.Desktop.PickFol
 
 export const newWindow = isDesktop ? () => native<void>("main.Desktop.NewWindow", []) : () => Promise.resolve(void window.open(location.href));
 
+/** The web view's own developer tools. A browser has its own way to them. */
+export const inspect = isDesktop ? () => native<void>("main.Desktop.Inspect", []) : undefined;
+
 /** Opens a web address outside of the app. */
 export function openUrl(url: string): void {
   if (isDesktop) void native("main.Desktop.OpenURL", [url]).catch((e) => console.error(e));
@@ -464,10 +478,11 @@ export function openUrl(url: string): void {
 
 /**
  * Follows a session: its state and events, from the last one the page has.
- * A connection that breaks is made again from there. Returns how to stop.
+ * A connection that breaks is made again from there. after begins with what
+ * came after that event, if it is still there. Returns how to stop.
  */
-export function follow(host: string, session: string, onBatch: (batch: Batch) => void): () => void {
-  let last = 0;
+export function follow(host: string, session: string, onBatch: (batch: Batch) => void, after = 0): () => void {
+  let last = after;
   let stopped = false;
   let close = () => {};
   let timer: ReturnType<typeof setTimeout> | undefined;

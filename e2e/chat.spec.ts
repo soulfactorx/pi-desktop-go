@@ -328,6 +328,39 @@ test("파일과 명령을 골라 넣고, 이미지를 보낸다", async ({ page 
   await expect(box).toHaveValue("이게 뭐야");
 });
 
+test("Pi가 보낸 것을 보고, 문제를 가려서 알린다", async ({ page, context }) => {
+  await context.route("https://github.com/**", (route) => route.fulfill({ body: "ok" }));
+  await openFolder(page);
+  await page.getByLabel("메시지", { exact: true }).fill("안녕");
+  await page.getByLabel("메시지", { exact: true }).press("Enter");
+  await expect(log(page)).toContainText("메아리: 안녕");
+  await page.getByRole("button", { name: "대화 메뉴" }).click();
+  await page.getByRole("menuitem", { name: /Pi가 보낸 것/ }).click();
+  const events = page.getByRole("dialog", { name: "Pi가 보낸 것" });
+  // What was sent before the box was opened is there too.
+  await events.getByText("message_end", { exact: true }).first().click();
+  await expect(events.locator("pre")).toContainText('"type": "message_end"');
+  await events.getByRole("button", { name: /^message_end/ }).click();
+  await expect(events.locator("pre")).toHaveCount(0);
+  await events.getByRole("button", { name: "닫기" }).click();
+
+  await page.getByRole("button", { name: "문제 알리기" }).click();
+  await page.getByLabel("한 줄로").fill("안 됩니다");
+  await page.getByLabel(/무엇을 했고/).fill("token=abcdef12345 을 넣었어요");
+  await page.getByLabel(/프로그램 기록/).check();
+  await page.getByRole("button", { name: "보낼 글 보기" }).click();
+  const text = page.getByLabel("보낼 글");
+  await expect(text).toHaveValue(/데몬 시작/);
+  await expect(text).not.toHaveValue(/abcdef12345/);
+  await text.fill("고친 글");
+  const [github] = await Promise.all([page.waitForEvent("popup"), page.getByRole("button", { name: "GitHub에서 열기" }).click()]);
+  await github.waitForURL(/github\.com/);
+  const to = new URL(github.url());
+  expect(to.pathname).toBe("/soulfactorx/pi-desktop-go/issues/new");
+  expect(to.searchParams.get("title")).toBe("[버그] 안 됩니다");
+  expect(to.searchParams.get("body")).toBe("고친 글");
+});
+
 test("Pi 확장이 든 폴더는 먼저 묻는다", async ({ page }) => {
   mkdirSync(join(home, ".pi", "extensions"), { recursive: true });
   await page.goto(url());
