@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -55,6 +56,15 @@ func Path() (path, build string, err error) {
 		return "", "", err
 	}
 	return path, build, os.Rename(tmp.Name(), path)
+}
+
+// Others are the digests of the daemon's programs for other systems, by names
+// such as linux-amd64, that were built with this app for its release.
+func Others() map[string]string {
+	var m map[string]string
+	b, _ := files.ReadFile("bin/others.json")
+	_ = json.Unmarshal(b, &m)
+	return m
 }
 
 func digest(b []byte) string {

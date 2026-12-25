@@ -19,9 +19,11 @@ function state(): State {
   return Notification.permission === "denied" ? "blocked" : "ask";
 }
 
+const tellHidden = () => document.hidden && void hidden().catch(() => {});
+
 export async function setUp(): Promise<State> {
   if (!supported) return "none";
-  document.addEventListener("visibilitychange", () => document.hidden && void hidden().catch(() => {}));
+  document.addEventListener("visibilitychange", tellHidden); // the same one twice is one
   try {
     elsewhere = await notifies();
   } catch {
@@ -66,7 +68,7 @@ export async function test(): Promise<string> {
     await testNotice();
     return "시험 알림을 보냈습니다. 몇 초 안에 옵니다.";
   }
-  await show([{ session: "", title: "Pi Desktop", text: "알림이 잘 옵니다" }]);
+  await show([{ host: "local", session: "", title: "Pi Desktop", text: "알림이 잘 옵니다" }]);
   return `이 브라우저에서는 이 탭이 살아 있을 때만 알림이 옵니다 (${noPush})`;
 }
 
@@ -78,7 +80,7 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 
-export function whatIsNew(before: SessionSummary[] | undefined, list: SessionSummary[]): Array<{ session: string; title: string; text: string }> {
+export function whatIsNew(host: string, before: SessionSummary[] | undefined, list: SessionSummary[]): Array<{ host: string; session: string; title: string; text: string }> {
   return list.flatMap((s) => {
     const was = before?.find((b) => b.sessionId === s.sessionId);
     if (!was) return [];
@@ -90,14 +92,14 @@ export function whatIsNew(before: SessionSummary[] | undefined, list: SessionSum
           : was.busy && !s.busy
             ? "작업을 마쳤습니다"
             : "";
-    return text ? [{ session: s.sessionId, title: s.title || "Pi Desktop", text }] : [];
+    return text ? [{ host, session: s.sessionId, title: s.title || "Pi Desktop", text }] : [];
   });
 }
 
 export async function show(notices: ReturnType<typeof whatIsNew>): Promise<void> {
   const worker = await navigator.serviceWorker.ready;
   // The tag: of one conversation only the latest stays.
-  for (const n of notices) await worker.showNotification(n.title, { body: n.text, tag: n.session, data: n.session });
+  for (const n of notices) await worker.showNotification(n.title, { body: n.text, tag: `${n.host} ${n.session}`, data: { host: n.host, session: n.session } });
 }
 
 /**
@@ -105,14 +107,14 @@ export async function show(notices: ReturnType<typeof whatIsNew>): Promise<void>
  * worker leaves it in a cache: a phone may have to load the page again before
  * it can hear anything.
  */
-export function onChosen(choose: (session: string) => void): () => void {
+export function onChosen(choose: (host: string, session: string) => void): () => void {
   if (!supported) return () => {};
   const look = async () => {
     const cache = await caches.open("pressed");
     const kept = await cache.match("/pressed");
     if (!kept || !(await cache.delete("/pressed"))) return;
-    const { session, at } = (await kept.json()) as { session: string; at: number };
-    if (session && Date.now() - at < 60_000) choose(session);
+    const { host, session, at } = (await kept.json()) as { host: string; session: string; at: number };
+    if (session && Date.now() - at < 60_000) choose(host || "local", session);
   };
   const hear = () => void look().catch(() => {});
   hear();

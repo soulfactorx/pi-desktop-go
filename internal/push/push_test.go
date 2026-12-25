@@ -100,12 +100,12 @@ func TestSend(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	n, err := c.Send(t.Context(), Message{Title: "일", Text: "작업을 마쳤습니다", Session: "s"})
+	n, err := c.Send(t.Context(), Message{Title: "일", Text: "작업을 마쳤습니다", Host: "local", Session: "s"})
 	if n != 1 || err == nil || !strings.Contains(err.Error(), "503") {
 		t.Fatal(n, err)
 	}
 	var m Message
-	if json.Unmarshal([]byte(<-got), &m) != nil || m != (Message{"일", "작업을 마쳤습니다", "s"}) {
+	if json.Unmarshal([]byte(<-got), &m) != nil || m != (Message{"일", "작업을 마쳤습니다", "local", "s"}) {
 		t.Fatal(m)
 	}
 

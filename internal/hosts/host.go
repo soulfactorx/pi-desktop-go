@@ -21,7 +21,9 @@ import (
 type Host struct {
 	// connector makes the command whose standard input and output lead to
 	// the daemon, and tells the build the daemon should be ("" is any).
-	connector func() (*exec.Cmd, string, error)
+	// afresh: the last one led nowhere.
+	connector func(afresh bool) (*exec.Cmd, string, error)
+	far       bool // over a line that can be down, see failed
 
 	connecting sync.Mutex // held while a connection is made
 
@@ -32,11 +34,22 @@ type Host struct {
 	sessions map[string]*Session
 	retrying bool
 	closed   bool
+
+	failures int
+	problem  error     // of the last try
+	notUntil time.Time // when to try again
 }
 
 // New makes a host; it is connected to when it is first asked something.
-func New(connector func() (*exec.Cmd, string, error)) *Host {
+func New(connector func(afresh bool) (*exec.Cmd, string, error)) *Host {
 	return &Host{connector: connector, sessions: map[string]*Session{}}
+}
+
+// NewFar makes a host on another machine.
+func NewFar(connector func(afresh bool) (*exec.Cmd, string, error)) *Host {
+	h := New(connector)
+	h.far = true
+	return h
 }
 
 // helloWait covers a daemon that has to be started, and a slow disk.
@@ -47,15 +60,23 @@ func (h *Host) connect(ctx context.Context) (*protocol.Peer, error) {
 	h.connecting.Lock()
 	defer h.connecting.Unlock()
 	h.mu.Lock()
-	peer, closed := h.peer, h.closed
+	peer, closed, problem := h.peer, h.closed, h.problem
+	early := time.Now().Before(h.notUntil)
 	h.mu.Unlock()
 	if closed {
-		return nil, errors.New("앱이 끝나는 중입니다")
+		return nil, errors.New("연결을 닫았습니다")
 	}
 	if peer != nil {
 		return peer, nil
 	}
+	if early {
+		return nil, problem
+	}
+	// Who asks may give up before a slow line has carried the program over:
+	// it is of use to the next one.
+	ctx = context.WithoutCancel(ctx)
 	peer, info, want, err := h.dial(ctx)
+	h.tried(err)
 	if err != nil {
 		return nil, err
 	}
@@ -92,6 +113,36 @@ func (h *Host) connect(ctx context.Context) (*protocol.Peer, error) {
 		h.retry()
 	}()
 	return peer, nil
+}
+
+// tried notes how a try went. Pages ask all the time: a machine that is off
+// is not to be called each time, but told of by the last answer.
+func (h *Host) tried(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.problem, h.notUntil = err, time.Time{}
+	if err == nil {
+		h.failures = 0
+		return
+	}
+	h.failures++
+	if h.far {
+		h.notUntil = time.Now().Add(min(2*time.Second<<min(h.failures-1, 5), time.Minute))
+	}
+}
+
+// Hurry has the next question try at once.
+func (h *Host) Hurry() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.notUntil = time.Time{}
+}
+
+// Connected tells whether there is a connection now.
+func (h *Host) Connected() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.peer != nil
 }
 
 func shutdown(ctx context.Context, peer *protocol.Peer) {
@@ -192,7 +243,10 @@ func (p pipes) Close() error {
 
 func (h *Host) dial(ctx context.Context) (*protocol.Peer, protocol.HostInfo, string, error) {
 	var info protocol.HostInfo
-	cmd, want, err := h.connector()
+	h.mu.Lock()
+	afresh := h.failures > 0
+	h.mu.Unlock()
+	cmd, want, err := h.connector(afresh)
 	if err != nil {
 		return nil, info, "", err
 	}

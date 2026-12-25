@@ -128,6 +128,22 @@ export interface PiResponse {
   data?: unknown;
 }
 
+/** A machine whose Pi can be used: this one, one over SSH, or a Linux inside Windows. */
+export interface HostEntry {
+  id: string;
+  name: string;
+  ssh?: SshHost;
+}
+export interface SshHost {
+  name: string;
+  target: string;
+  port?: number;
+}
+export const hosts = () => call<HostEntry[]>("Hosts");
+export const saveHost = (before: string, host: SshHost) => call<void>("SaveHost", before, host);
+export const removeHost = (name: string) => call<void>("RemoveHost", name);
+export const reconnect = (host: string) => call<void>("Reconnect", host);
+
 /** The version that runs, and a newer one that waits to be started. */
 export const updateStatus = () => call<{ version: string; ready?: string }>("UpdateStatus");
 export const applyUpdate = () => call<void>("ApplyUpdate");

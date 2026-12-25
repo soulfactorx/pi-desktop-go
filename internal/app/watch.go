@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/soulfactorx/pi-desktop-go/internal/protocol"
@@ -14,30 +16,47 @@ import (
 type Notice struct {
 	Title   string
 	Text    string
+	Host    string
 	Session string
 }
 
 const watchEvery = 2 * time.Second
 
-// Watch tells when Pi is done or asks something, until ctx ends. What
-// happens while looking says the user is there is not told of.
+// Watch tells when Pi is done or asks something, here or on another machine
+// that is connected, until ctx ends. What happens while looking says the
+// user is there is not told of.
 func Watch(ctx context.Context, a *App, looking func() bool, show func(Notice)) {
-	var before map[string]protocol.SessionSummary
+	before := map[string]map[string]protocol.SessionSummary{}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(watchEvery):
 		}
-		list, err := ask[[]protocol.SessionSummary](a, "local", protocol.SessionList, nil, quick)
-		if err != nil {
-			continue // the daemon is away; it comes back with the same sessions
+		list := append([]string{"local"}, a.others.connected()...)
+		for host, was := range before {
+			// Where something was going on, the end of it is waited for:
+			// asking connects again.
+			if !slices.Contains(list, host) && slices.ContainsFunc(slices.Collect(maps.Values(was)), func(s protocol.SessionSummary) bool { return s.Busy }) {
+				list = append(list, host)
+			}
 		}
-		notices, now := compare(before, list)
-		before = now
-		if len(notices) > 0 && !looking() {
-			for _, n := range notices {
-				show(n)
+		for _, host := range list {
+			if _, err := a.host(host); err != nil {
+				delete(before, host) // the user removed it
+				continue
+			}
+			list, err := ask[[]protocol.SessionSummary](a, host, protocol.SessionList, nil, quick)
+			if err != nil {
+				continue // the daemon is away; it comes back with the same sessions
+			}
+			notices, now := compare(before[host], list)
+			before[host] = now
+			if len(notices) > 0 && !looking() {
+				for _, n := range notices {
+					n.Host = host
+					show(n)
+				}
 			}
 		}
 	}

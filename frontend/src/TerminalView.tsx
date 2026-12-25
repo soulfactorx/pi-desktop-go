@@ -207,6 +207,8 @@ export function TerminalView(props: { host: string; id: string; /** Opened by th
     const end = f.value.length;
     if (!composing.current && f.selectionStart !== end) f.setSelectionRange(end, end);
   };
+  /** xterm shows a cursor only once its own field had the focus, and filled only while it has. */
+  const tellFocus = (kind: "focus" | "blur") => live.current?.term.textarea?.dispatchEvent(new FocusEvent(kind));
   const typed = (f: HTMLTextAreaElement) => {
     // Written before the blank lines, if it came ahead of toEnd: it counts as after them.
     const tail = /\n*$/.exec(f.value.slice(f.selectionEnd))![0];
@@ -242,7 +244,11 @@ export function TerminalView(props: { host: string; id: string; /** Opened by th
               tidy();
             }}
             // It is written at the end, wherever the tap was.
-            onFocus={(e) => toEnd(e.currentTarget)}
+            onFocus={(e) => {
+              toEnd(e.currentTarget);
+              tellFocus("focus");
+            }}
+            onBlur={() => tellFocus("blur")}
             onSelect={(e) => toEnd(e.currentTarget)}
             onKeyDown={(e) => {
               const code = e.nativeEvent.isComposing ? "" : hardKey(e, application());

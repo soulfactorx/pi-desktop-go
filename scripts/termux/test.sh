@@ -5,6 +5,8 @@
 set -eu
 dir=$1
 if [ -n "${TERMUX_TEST_INSTALL-1}" ]; then
+	# The main mirror: pkg would pick any, one that is just being filled too.
+	ln -sfn "$PREFIX/etc/termux/mirrors/default" "$PREFIX/etc/termux/chosen_mirrors"
 	yes | pkg upgrade -y >/dev/null 2>&1 || true
 	pkg install -y nodejs-lts curl >/dev/null
 	npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent
@@ -120,6 +122,20 @@ if [ -d "$dir/release" ]; then
 	must "with the conversation" "$(call Sessions '["local"]')" "$id"
 	kill -0 $server
 	call CloseSession "[\"local\",\"$id\"]" >/dev/null
+
+	# From the phone to a Linux computer: its daemon comes from the release.
+	# (In a file, as the container keeps no variables from outside.)
+	if [ -f "$dir/ssh" ]; then
+		pkg install -y openssh >/dev/null
+		mkdir -p "$HOME/.ssh"
+		cat "$dir/key" >"$HOME/.ssh/id_ed25519"
+		chmod 600 "$HOME/.ssh/id_ed25519"
+		call SaveHost "[\"\",{\"name\":\"pc\",\"target\":\"$(cat "$dir/ssh")\"}]" >/dev/null
+		must "a computer is reached over SSH, with its Pi" "$(call PiStatus '["ssh:pc"]')" '"cliPath":"/'
+		far=$(call OpenSession '["ssh:pc",{"cwd":"/tmp"}]' | sed 's/.*"sessionId":"\([^"]*\)".*/\1/')
+		must "a command runs there" "$(call Send "[\"ssh:pc\",\"$far\",{\"type\":\"bash\",\"command\":\"uname -o\"}]")" 'GNU/Linux'
+		call CloseSession "[\"ssh:pc\",\"$far\"]" >/dev/null
+	fi
 	kill $server $files
 fi
 kill $llm
