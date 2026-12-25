@@ -3,10 +3,10 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import * as bridge from "./bridge";
-import { KEYS, keyCode, wheel, withCtrl } from "./terminal-keys";
+import { hardKey, KEYS, keyCode, Mirror, wheel } from "./terminal-keys";
 import { message } from "./text";
+import { touch } from "./touch";
 
-const touch = matchMedia("(pointer: coarse)").matches;
 const mac = /Mac/.test(navigator.platform);
 
 /** How long Pi's screen has to be still before it is typed into */
@@ -15,19 +15,28 @@ const STILL = 700;
 /** As much as one read gives; less means that was all (terminalRead in internal/hostd) */
 const FULL_READ = 64 << 10;
 
+/**
+ * What the field for a touch keyboard starts with: something to delete, or
+ * the delete key would say nothing.
+ */
+const BLANK = "\n".repeat(32);
+
 const bytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 
 /**
  * One terminal. What it printed is read from its beginning, so it looks the
- * same after a reload. On a phone one writes in a line of its own: the
- * keyboards there change words after the fact, which no terminal can take.
+ * same after a reload. A touch keyboard writes into a field of ours that
+ * lies over it: those keyboards change words after the fact, which xterm's
+ * own field can't follow.
  */
 export function TerminalView(props: { host: string; id: string; /** Opened by this page just now; written once it is ready. Undefined: it was there before */ first?: string; onEnd: () => void }) {
   const { host, id } = props;
   const place = useRef<HTMLDivElement>(null);
   const [problem, setProblem] = useState("");
   const [ctrl, setCtrl] = useState(false);
-  const [line, setLine] = useState("");
+  const field = useRef<HTMLTextAreaElement>(null);
+  const mirror = useRef(new Mirror(BLANK));
+  const composing = useRef(false);
   const live = useRef<{ term: Terminal; write: (data: string) => void }>();
   const onEnd = useRef(props.onEnd);
   onEnd.current = props.onEnd;
@@ -42,7 +51,6 @@ export function TerminalView(props: { host: string; id: string; /** Opened by th
       fontFamily: 'ui-monospace, "SF Mono", Consolas, "D2Coding", "Noto Sans Mono CJK KR", monospace',
       fontSize: touch ? 12 : 13,
       scrollback: 5000,
-      disableStdin: touch,
       minimumContrastRatio: 4.5,
       theme: {
         background: color("--bg"),
@@ -54,6 +62,7 @@ export function TerminalView(props: { host: string; id: string; /** Opened by th
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el);
+    if (touch && term.textarea) term.textarea.disabled = true; // not a second place to write
 
     // One write after another: two requests on their way could change places.
     let waiting = "";
@@ -144,7 +153,8 @@ export function TerminalView(props: { host: string; id: string; /** Opened by th
     observer.observe(el);
     resize();
     void read();
-    if (!touch) term.focus();
+    if (touch) field.current?.focus();
+    else term.focus();
 
     // A finger moves what is shown, or turns the wheel of a program that
     // draws the whole screen itself.
@@ -165,66 +175,97 @@ export function TerminalView(props: { host: string; id: string; /** Opened by th
         void write(keyCode(lines < 0 ? "↑" : "↓", term.modes.applicationCursorKeysMode).repeat(Math.abs(lines)));
       } else term.scrollLines(lines);
     };
-    el.addEventListener("touchstart", start, { passive: true });
-    el.addEventListener("touchmove", move, { passive: false });
+    const screen = el.parentElement!; // the field lies in it too
+    screen.addEventListener("touchstart", start, { passive: true });
+    screen.addEventListener("touchmove", move, { passive: false });
 
     return () => {
       stopped = true;
       clearTimeout(still);
       observer.disconnect();
-      el.removeEventListener("touchstart", start);
-      el.removeEventListener("touchmove", move);
+      screen.removeEventListener("touchstart", start);
+      screen.removeEventListener("touchmove", move);
       live.current = undefined;
       term.dispose();
     };
   }, [host, id]);
 
   const type = (text: string) => live.current?.write(text);
+  const application = () => !!live.current?.term.modes.applicationCursorKeysMode;
+
+  /** Empties the field between words, once the keyboard is through with it. */
+  const tidy = () =>
+    setTimeout(() => {
+      const f = field.current;
+      if (!f || composing.current || f.value === BLANK) return;
+      if (f.value.length > BLANK.length && f.value.length < 500 && !f.value.endsWith("\n")) return;
+      f.value = BLANK;
+      mirror.current = new Mirror(BLANK);
+      f.setSelectionRange(BLANK.length, BLANK.length);
+    });
+  const toEnd = (f: HTMLTextAreaElement) => {
+    const end = f.value.length;
+    if (!composing.current && f.selectionStart !== end) f.setSelectionRange(end, end);
+  };
+  const typed = (f: HTMLTextAreaElement) => {
+    // Written before the blank lines, if it came ahead of toEnd: it counts as after them.
+    const tail = /\n*$/.exec(f.value.slice(f.selectionEnd))![0];
+    const early = tail && tail.length === f.value.length - f.selectionEnd;
+    const text = mirror.current.update(early ? tail + f.value.slice(0, f.selectionEnd) : f.value, ctrl);
+    if (text) {
+      type(text);
+      live.current?.term.scrollToBottom();
+      if (ctrl) setCtrl(false);
+    }
+    tidy();
+  };
 
   return (
     <div className="terminal">
       {problem && <p className="problem">{problem}</p>}
-      <div className="screen" ref={place} />
-      {touch && (
-        <>
-          <div className="keys" role="toolbar" aria-label="키">
-            {KEYS.map((k) => (
-              <button
-                key={k}
-                aria-pressed={k === "Ctrl" ? ctrl : undefined}
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => (k === "Ctrl" ? setCtrl(!ctrl) : type(keyCode(k, !!live.current?.term.modes.applicationCursorKeysMode)))}
-              >
-                {k}
-              </button>
-            ))}
-          </div>
-          <form
-            className="line"
-            onSubmit={(e) => {
-              e.preventDefault();
-              type(`${line}\r`);
-              setLine("");
+      <div className="screen">
+        <div className="output" ref={place} />
+        {touch && (
+          <textarea
+            ref={field}
+            className="type"
+            aria-label="터미널 입력"
+            defaultValue={BLANK}
+            autoCapitalize="off"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => typed(e.currentTarget)}
+            onCompositionStart={() => (composing.current = true)}
+            onCompositionEnd={() => {
+              composing.current = false;
+              tidy();
             }}
-          >
-            <input
-              aria-label="터미널 입력"
-              placeholder={ctrl ? "Ctrl과 함께 누를 글자" : "입력하고 Enter"}
-              autoCapitalize="off"
-              autoCorrect="off"
-              autoComplete="off"
-              spellCheck={false}
-              value={line}
-              onChange={(e) => {
-                if (ctrl && e.target.value) {
-                  type(withCtrl(e.target.value.slice(-1)));
-                  setCtrl(false);
-                } else setLine(e.target.value);
-              }}
-            />
-            <button className="primary">Enter</button>
-          </form>
-        </>
+            // It is written at the end, wherever the tap was.
+            onFocus={(e) => toEnd(e.currentTarget)}
+            onSelect={(e) => toEnd(e.currentTarget)}
+            onKeyDown={(e) => {
+              const code = e.nativeEvent.isComposing ? "" : hardKey(e, application());
+              if (!code) return;
+              e.preventDefault();
+              type(code);
+            }}
+          />
+        )}
+      </div>
+      {touch && (
+        <div className="keys" role="toolbar" aria-label="키">
+          {KEYS.map((k) => (
+            <button
+              key={k}
+              aria-pressed={k === "Ctrl" ? ctrl : undefined}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => (k === "Ctrl" ? setCtrl(!ctrl) : type(keyCode(k, application())))}
+            >
+              {k}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );
