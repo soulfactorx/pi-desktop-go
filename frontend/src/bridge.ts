@@ -1,0 +1,227 @@
+/**
+ * The only way from the pages to the program: the App's methods and a
+ * session's events, through Wails in the desktop's window and over HTTP in a
+ * browser. Nothing else in the UI knows which of the two it runs in.
+ */
+
+/** Set in the address of the desktop's windows (main.go). */
+export const isDesktop = new URLSearchParams(location.search).has("desktop");
+
+const runtime = isDesktop ? import("@wailsio/runtime") : undefined;
+
+const MODULE = "github.com/soulfactorx/pi-desktop-go/";
+
+async function call<T>(method: string, ...args: unknown[]): Promise<T> {
+  if (runtime) return native<T>(`${MODULE}internal/app.App.${method}`, args);
+  const response = await fetch(`/api/call/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  }).catch(() => undefined);
+  if (!response) throw new Error("서버에 연결하지 못했습니다");
+  const body = await response.json().catch(() => undefined);
+  if (!response.ok) throw new Error(body?.error ?? `HTTP ${response.status}`);
+  return body as T;
+}
+
+async function native<T>(name: string, args: unknown[]): Promise<T> {
+  const { Call } = await runtime!;
+  return (await Call.ByName(name, ...args)) as T;
+}
+
+export interface SessionSummary {
+  sessionId: string;
+  cwd: string;
+  state: "running" | "exited";
+  sessionFile?: string;
+  piVersion: string;
+  startedAt: number;
+  exitCode?: number;
+  pendingUi: number;
+  busy: boolean;
+  title?: string;
+}
+
+export interface PiStatus {
+  platform: string;
+  pi?: { cliPath: string; version: string; source: string };
+  piError?: string;
+  node: { path: string; version?: string; required?: string; ok: boolean; error?: string };
+}
+
+export interface ListDirResult {
+  path: string;
+  parent?: string;
+  home: string;
+  dirs: string[];
+  truncated: boolean;
+}
+
+/** A conversation Pi has saved. */
+export interface StoredSession {
+  path: string;
+  id: string;
+  cwd: string;
+  name?: string;
+  parentSessionPath?: string;
+  created: number;
+  modified: number;
+  messageCount: number;
+  firstMessage: string;
+  cwdMissing?: boolean;
+}
+
+export interface ProjectTrust {
+  cwd: string;
+  required: boolean;
+  effective: "trusted" | "untrusted" | "ask";
+}
+
+export interface Terminal {
+  id: string;
+  cwd: string;
+  /** pi is Pi's own screen */
+  kind: "shell" | "pi";
+  ended: boolean;
+}
+
+export interface TerminalOutput {
+  /** base64 */
+  data: string | null;
+  next: number;
+  cut: boolean;
+  ended: boolean;
+  exitCode: number;
+}
+
+/** A question of one of Pi's extensions (Pi's extension_ui_request). */
+export interface Dialog {
+  id: string;
+  method: "select" | "confirm" | "input" | "editor";
+  title?: string;
+  message?: string;
+  options?: string[];
+  placeholder?: string;
+  prefill?: string;
+}
+
+export interface SessionState {
+  online: boolean;
+  problem?: string;
+  session?: SessionSummary;
+  writer: "you" | "other" | "none";
+  gone: boolean;
+  exit?: { exitCode: number | null; signal: string | null; stderrTail: string };
+  dialogs: Dialog[];
+}
+
+export interface Batch {
+  state?: SessionState;
+  snapshot?: { seq: number; busy: boolean; messages: unknown[] };
+  events?: Array<{ seq: number; at: number; event: unknown }>;
+}
+
+/** Pi's answer to a command. */
+export interface PiResponse {
+  success: boolean;
+  error?: string;
+  data?: unknown;
+}
+
+/** The version that runs, and a newer one that waits to be started. */
+export const updateStatus = () => call<{ version: string; ready?: string }>("UpdateStatus");
+export const applyUpdate = () => call<void>("ApplyUpdate");
+export const piStatus = (host: string) => call<PiStatus>("PiStatus", host);
+export const sessions = (host: string) => call<SessionSummary[]>("Sessions", host);
+export const openSession = (host: string, request: { cwd: string; sessionFile?: string; trust?: string }) =>
+  call<SessionSummary>("OpenSession", host, request);
+export const closeSession = (host: string, session: string) => call<void>("CloseSession", host, session);
+export const claimWriter = (host: string, session: string) => call<void>("ClaimWriter", host, session);
+export const answer = (host: string, session: string, reply: Record<string, unknown>) =>
+  call<void>("Answer", host, session, reply);
+export const listDir = (host: string, path: string) => call<ListDirResult>("ListDir", host, path);
+
+export const notifies = () => call<boolean>("Notifies");
+export const hidden = () => call<void>("Hidden");
+export const pushKey = () => call<string>("PushKey");
+export const pushSubscribe = (subscription: PushSubscriptionJSON) => call<void>("PushSubscribe", subscription);
+export const testNotice = () => call<void>("TestNotice");
+export const history = (host: string) => call<StoredSession[]>("History", host);
+export const searchFiles = (host: string, cwd: string, query: string) => call<{ files: string[]; truncated: boolean }>("SearchFiles", host, cwd, query);
+export const trust = (host: string, cwd: string) => call<ProjectTrust>("Trust", host, cwd);
+export const setTrust = (host: string, cwd: string, trusted: boolean) => call<ProjectTrust>("SetTrust", host, cwd, trusted);
+export const hostOutdated = (host: string) => call<boolean>("HostOutdated", host);
+export const restartHost = (host: string) => call<void>("RestartHost", host);
+
+export const terminals = (host: string) => call<Terminal[]>("Terminals", host);
+export const openTerminal = (host: string, request: { cwd: string; kind: Terminal["kind"]; cols: number; rows: number }) =>
+  call<Terminal>("OpenTerminal", host, request);
+export const readTerminal = (host: string, id: string, after: number) => call<TerminalOutput>("ReadTerminal", host, id, after);
+export const writeTerminal = (host: string, id: string, data: string) => call<void>("WriteTerminal", host, id, data);
+export const resizeTerminal = (host: string, id: string, cols: number, rows: number) => call<void>("ResizeTerminal", host, id, cols, rows);
+export const closeTerminal = (host: string, id: string) => call<void>("CloseTerminal", host, id);
+
+/** Gives Pi a command; a refusal of Pi's is an error like any other. */
+export async function send(host: string, session: string, command: { type: string } & Record<string, unknown>): Promise<unknown> {
+  const response = await call<PiResponse>("Send", host, session, command);
+  if (!response.success) throw new Error(response.error || "Pi가 요청을 거절했습니다");
+  return response.data;
+}
+
+/** The desktop's own folder dialog; undefined in a browser, "" is cancelled. */
+export const pickFolder = isDesktop ? () => native<string>("main.Desktop.PickFolder", []) : undefined;
+
+export const newWindow = isDesktop ? () => native<void>("main.Desktop.NewWindow", []) : () => Promise.resolve(void window.open(location.href));
+
+/** Opens a web address outside of the app. */
+export function openUrl(url: string): void {
+  if (isDesktop) void native("main.Desktop.OpenURL", [url]).catch((e) => console.error(e));
+  else window.open(url, "_blank", "noopener,noreferrer");
+}
+
+/**
+ * Follows a session: its state and events, from the last one the page has.
+ * A connection that breaks is made again from there. Returns how to stop.
+ */
+export function follow(host: string, session: string, onBatch: (batch: Batch) => void): () => void {
+  let last = 0;
+  let stopped = false;
+  let close = () => {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const take = (batch: Batch) => {
+    if (stopped) return;
+    if (batch.snapshot) last = batch.snapshot.seq;
+    if (batch.events?.length) last = batch.events.at(-1)!.seq;
+    onBatch(batch);
+  };
+  const again = () => {
+    if (!stopped) timer = setTimeout(open, 500);
+  };
+  const open = async () => {
+    if (runtime) {
+      const { JSONStream } = await runtime;
+      if (stopped) return;
+      const stream = JSONStream("session");
+      stream.onopen = () => stream.send({ host, session, after: last });
+      stream.onmessage = (e) => take(e.data as Batch);
+      stream.onclose = again;
+      close = () => stream.close();
+      return;
+    }
+    const source = new EventSource(`/api/stream?${new URLSearchParams({ host, session, after: String(last) })}`);
+    source.onmessage = (e) => take(JSON.parse(e.data) as Batch);
+    source.onerror = () => {
+      // Otherwise the browser would ask again by itself, with the old address.
+      source.close();
+      again();
+    };
+    close = () => source.close();
+  };
+  void open();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    close();
+  };
+}

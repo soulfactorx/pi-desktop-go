@@ -1,0 +1,143 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The app, built and its Go tests run where it will run.
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Webview libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -qy libgtk-4-dev libwebkitgtk-6.0-dev
+      - name: Build
+        run: go run ./cmd/build
+      - name: Vet and test
+        run: go vet ./... && go test ./...
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pi-desktop-${{ runner.os }}-${{ runner.arch }}
+          path: build/bin
+          retention-days: 7
+
+  # The screens in a browser, and pi-desktop's own daemon tests, real Pi and all.
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            e2e/package-lock.json
+      - name: Format
+        run: test -z "$(gofmt -l .)"
+      - name: Go tests
+        run: go test ./internal/... ./cmd/...
+      - name: UI
+        working-directory: frontend
+        run: npm ci && npm test && npm run build
+      - name: Screens
+        working-directory: e2e
+        run: npm ci && npx playwright install --with-deps chromium && npm test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-failures
+          path: e2e/test-results
+          retention-days: 7
+      - uses: actions/checkout@v4
+        with:
+          repository: soulfactorx/pi-desktop
+          ref: 4294d31256b273e7a6258b41c48502fe5e43476a
+          path: .pi-desktop
+      - name: pi-desktop's daemon tests
+        run: |
+          (cd .pi-desktop && npm ci --ignore-scripts --no-audit --no-fund)
+          go run ./cmd/build -host
+          scripts/conformance/run.sh .pi-desktop internal/hostbin/bin/pi-desktop-host
+
+  # The web server in Termux's own container, with its Node and the real Pi:
+  # an Android phone but for the phone's kernel rules.
+  termux:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # What is tried here is what is released: with an older one to update from.
+      - run: |
+          go run ./cmd/build -server -os android -arch arm64 -version 0.0.1
+          mkdir -p t/older && mv build/bin/pi-desktop-server t/older/
+          go run ./cmd/build -server -no-ui -os android -arch arm64 -version "$VERSION"
+          scripts/pack.sh "$VERSION" android-arm64 t/release
+          cp build/bin/pi-desktop-server scripts/termux/* t/
+          chmod -R a+rX t
+        env:
+          VERSION: 0.1.${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: t/release
+          retention-days: 7
+      - name: Try it in Termux
+        run: docker run --rm --privileged -v "$PWD/t:/t:ro" termux/termux-docker:aarch64 bash /t/test.sh /t
+
+  # Every state of main that passed becomes a release, which the servers out
+  # there fetch and start by themselves (internal/update).
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, termux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - name: Release
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "main has moved on: its own run releases it"
+            exit 0
+          fi
+          gh release create "v$VERSION" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: 0.1.${{ github.run_number }}

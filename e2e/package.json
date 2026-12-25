@@ -1,0 +1,13 @@
+{
+  "name": "pi-desktop-go-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pretest": "cd .. && go run ./cmd/build -host && go build -o e2e/.bin/ ./cmd/devserver",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.0.0"
+  }
+}

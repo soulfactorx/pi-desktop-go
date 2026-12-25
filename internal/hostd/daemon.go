@@ -1,0 +1,467 @@
+package hostd
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/soulfactorx/pi-desktop-go/internal/protocol"
+)
+
+// Version of the daemon.
+const Version = "0.1.0"
+
+// idleShutdown is how long the daemon stays with no app connected and no Pi
+// running.
+const idleShutdown = 30 * time.Minute
+
+var errRunning = errors.New("데몬이 이미 실행 중입니다")
+
+type client struct {
+	peer *protocol.Peer
+}
+
+type daemon struct {
+	token   string
+	build   string
+	started time.Time
+	idle    time.Duration
+	log     *os.File
+	stop    chan string // why
+	stopped sync.Once
+
+	history   history
+	search    search
+	terminals terminals
+
+	// Locked before a session's own lock, never after it.
+	mu       sync.Mutex
+	clients  map[*client]bool
+	sessions map[string]*session
+	order    []string // session ids, oldest first
+	timer    *time.Timer
+}
+
+// RunDaemon serves until told to stop, or until it was idle for long. That
+// another daemon already serves this home is no error.
+func RunDaemon() error {
+	if err := os.MkdirAll(runDir(), 0o700); err != nil {
+		return err
+	}
+	l, err := listen()
+	if errors.Is(err, errRunning) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	d := &daemon{token: random(32), build: Build(), started: time.Now(), idle: idleShutdown, stop: make(chan string, 1),
+		clients: map[*client]bool{}, sessions: map[string]*session{}}
+	d.terminals.ended = d.checkIdle
+	if ms, err := strconv.Atoi(os.Getenv("PI_DESKTOP_IDLE_SHUTDOWN_MS")); err == nil && ms > 0 {
+		d.idle = time.Duration(ms) * time.Millisecond
+	}
+	// Whoever connects before the token is there waits for it (readAuth's
+	// caller reads it only after our greeting, sent below).
+	if err := writeToken(d.token); err != nil {
+		return err
+	}
+	logPath := filepath.Join(runDir(), "agentd.log")
+	flags := os.O_CREATE | os.O_WRONLY | os.O_APPEND
+	if st, err := os.Stat(logPath); err == nil && st.Size() > 1<<20 {
+		flags |= os.O_TRUNC
+	}
+	if d.log, err = os.OpenFile(logPath, flags, 0o600); err != nil {
+		return err
+	}
+	defer d.log.Close()
+	d.logf("데몬 시작 pid=%d build=%s", os.Getpid(), d.build)
+	d.checkIdle()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				d.quit("소켓이 닫혔습니다: " + err.Error())
+				return
+			}
+			go d.serve(c)
+		}
+	}()
+
+	why := <-d.stop
+	d.logf("데몬 종료: %s", why)
+	l.Close()
+	d.mu.Lock()
+	var sessions []*session
+	for _, s := range d.sessions {
+		sessions = append(sessions, s)
+	}
+	var clients []*client
+	for c := range d.clients {
+		clients = append(clients, c)
+	}
+	d.mu.Unlock()
+	var wg sync.WaitGroup
+	wg.Go(d.terminals.stop)
+	for _, s := range sessions {
+		wg.Go(s.pi.stop)
+	}
+	wg.Wait()
+	for _, c := range clients {
+		wg.Go(func() { c.peer.CloseAfter(time.Second) })
+	}
+	wg.Wait()
+	return nil
+}
+
+// Build is the first 12 digits of the running file's SHA-256.
+func Build() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	f, err := os.Open(exe)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}
+
+func (d *daemon) quit(why string) { d.stopped.Do(func() { d.stop <- why }) }
+
+func (d *daemon) logf(format string, args ...any) {
+	fmt.Fprintf(d.log, "%s %s\n", time.Now().Format("2006-01-02 15:04:05.000"), fmt.Sprintf(format, args...))
+}
+
+func (d *daemon) serve(conn net.Conn) {
+	if err := serverHandshake(conn, d.token); err != nil {
+		d.logf("연결 거절: %v", err)
+		conn.Close()
+		return
+	}
+	c := &client{peer: protocol.NewPeer(conn)}
+	d.handle(c)
+	d.mu.Lock()
+	d.clients[c] = true
+	d.mu.Unlock()
+	d.checkIdle()
+
+	c.peer.Run()
+
+	d.mu.Lock()
+	delete(d.clients, c)
+	for _, s := range d.sessions {
+		s.leave(c)
+	}
+	d.mu.Unlock()
+	d.checkIdle()
+}
+
+// checkIdle starts or stops the clock for ending by itself.
+func (d *daemon) checkIdle() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.timer != nil {
+		d.timer.Stop()
+		d.timer = nil
+	}
+	if d.isIdle() {
+		d.timer = time.AfterFunc(d.idle, func() {
+			d.mu.Lock()
+			idle := d.isIdle()
+			d.mu.Unlock()
+			if idle {
+				d.quit("유휴 시간 초과")
+			}
+		})
+	}
+}
+
+func (d *daemon) isIdle() bool {
+	if len(d.clients) > 0 || d.terminals.count() > 0 {
+		return false
+	}
+	for _, s := range d.sessions {
+		if s.summary().State == "running" {
+			return false
+		}
+	}
+	return true
+}
+
+// params reads a request's params into T.
+func params[T any](f func(T) (any, error)) protocol.Handler {
+	return func(raw json.RawMessage) (any, error) {
+		var p T
+		if len(raw) > 0 {
+			if err := json.Unmarshal(raw, &p); err != nil {
+				return nil, protocol.Errorf(protocol.CodeInvalidParams, "잘못된 요청입니다: %v", err)
+			}
+		}
+		return f(p)
+	}
+}
+
+func (d *daemon) handle(c *client) {
+	h := c.peer.Handle
+	h(protocol.HostInfoMethod, func(json.RawMessage) (any, error) {
+		return protocol.HostInfo{ProtocolVersion: protocol.Version, AgentVersion: Version, AgentBuild: d.build,
+			Platform: platform(), Arch: arch(), PID: os.Getpid(), HomeDir: userHome()}, nil
+	})
+	h(protocol.PiLocateMethod, params(func(p struct {
+		PiCliPath string `json:"piCliPath"`
+	}) (any, error) {
+		return protocol.Later(func() (any, error) { return located(p.PiCliPath) }), nil
+	}))
+	h(protocol.PiStatusMethod, func(json.RawMessage) (any, error) {
+		return protocol.Later(func() (any, error) { return piStatus(), nil }), nil
+	})
+	h(protocol.SessionOpen, params(func(p protocol.OpenParams) (any, error) {
+		return protocol.Later(func() (any, error) { return d.open(c, p) }), nil
+	}))
+	h(protocol.SessionList, func(json.RawMessage) (any, error) { return d.summaries(), nil })
+	h(protocol.SessionAttach, params(func(p protocol.AttachParams) (any, error) {
+		s, err := d.session(p.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		return s.attach(c, p.LastSeq), nil
+	}))
+	h(protocol.SessionDetach, params(func(p protocol.SessionRef) (any, error) {
+		if s, err := d.session(p.SessionID); err == nil {
+			s.detach(c)
+		}
+		return nil, nil
+	}))
+	h(protocol.SessionSend, params(func(p protocol.SendParams) (any, error) {
+		s, err := d.session(p.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		if p.Command == nil {
+			return nil, protocol.Errorf(protocol.CodeInvalidParams, "command가 필요합니다")
+		}
+		if !readOnly(p.Command) {
+			if err := s.needWriter(c); err != nil {
+				return nil, err
+			}
+		}
+		if p.NoResponse {
+			return nil, s.sendRaw(p.Command)
+		}
+		later, err := s.send(p.Command)
+		if err != nil {
+			return nil, err
+		}
+		return later, nil
+	}))
+	h(protocol.SessionSnapshot, params(func(p protocol.SessionRef) (any, error) {
+		s, err := d.session(p.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		later, err := s.snapshot()
+		if err != nil {
+			return nil, err
+		}
+		return later, nil
+	}))
+	h(protocol.SessionClose, params(func(p protocol.SessionRef) (any, error) {
+		s, err := d.session(p.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.needWriter(c); err != nil {
+			return nil, err
+		}
+		d.forget(s)
+		return protocol.Later(func() (any, error) {
+			s.pi.stop()
+			d.logf("세션 닫음 %s", s.id)
+			d.checkIdle()
+			return nil, nil
+		}), nil
+	}))
+	h(protocol.SessionClaimWriter, params(func(p protocol.SessionRef) (any, error) {
+		s, err := d.session(p.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		s.claimWriter(c)
+		return map[string]string{"writer": protocol.WriterYou}, nil
+	}))
+	h(protocol.FsListDir, params(func(p protocol.ListDirParams) (any, error) {
+		return protocol.Later(func() (any, error) { return listDir(p.Path) }), nil
+	}))
+	h(protocol.FsSearch, params(func(p protocol.SearchParams) (any, error) {
+		return protocol.Later(func() (any, error) { return d.search.find(p) }), nil
+	}))
+	h(protocol.SessionHistory, params(func(p protocol.HistoryParams) (any, error) {
+		return protocol.Later(func() (any, error) { return d.history.list(p), nil }), nil
+	}))
+	h(protocol.TrustGet, params(func(p protocol.TrustSetParams) (any, error) { return projectTrust(p.Cwd) }))
+	h(protocol.TrustSet, params(func(p protocol.TrustSetParams) (any, error) {
+		return protocol.Later(func() (any, error) { return setProjectTrust(p.Cwd, p.Decision) }), nil
+	}))
+	d.terminals.handle(h)
+	h(protocol.DaemonStatusMethod, func(json.RawMessage) (any, error) {
+		d.mu.Lock()
+		n := len(d.clients)
+		d.mu.Unlock()
+		return protocol.DaemonStatus{PID: os.Getpid(), AgentVersion: Version, AgentBuild: d.build, StartedAt: d.started.UnixMilli(),
+			Clients: n, Sessions: d.summaries(), Terminals: d.terminals.count(), IdleShutdownMs: d.idle.Milliseconds()}, nil
+	})
+	h(protocol.DaemonShutdown, func(json.RawMessage) (any, error) {
+		d.quit("종료 요청")
+		return nil, nil
+	})
+}
+
+func located(path string) (any, error) {
+	l, err := locatePi(path)
+	if err != nil {
+		return nil, err
+	}
+	return l, nil
+}
+
+func (d *daemon) session(id string) (*session, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if s := d.sessions[id]; s != nil {
+		return s, nil
+	}
+	return nil, protocol.Errorf(protocol.CodeSessionNotFound, "세션을 찾을 수 없습니다: %s", id)
+}
+
+func (d *daemon) summaries() []protocol.SessionSummary {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	list := make([]protocol.SessionSummary, 0, len(d.order))
+	for _, id := range d.order {
+		list = append(list, d.sessions[id].summary())
+	}
+	return list
+}
+
+func (d *daemon) forget(s *session) {
+	d.mu.Lock()
+	delete(d.sessions, s.id)
+	d.order = slices.DeleteFunc(d.order, func(id string) bool { return id == s.id })
+	d.mu.Unlock()
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+}
+
+func (d *daemon) open(c *client, p protocol.OpenParams) (any, error) {
+	if p.Cwd == "" {
+		return nil, protocol.Errorf(protocol.CodeInvalidParams, "cwd가 필요합니다")
+	}
+	if p.SessionFile != "" && p.ForkFrom != "" {
+		return nil, protocol.Errorf(protocol.CodeInvalidParams, "sessionFile과 forkFrom은 함께 줄 수 없습니다")
+	}
+	if p.CreateCwd {
+		if err := os.MkdirAll(p.Cwd, 0o777); err != nil {
+			return nil, protocol.Errorf(protocol.CodeInvalidParams, "작업 폴더를 만들지 못했습니다: %s (%v)", p.Cwd, err)
+		}
+	}
+	// Said here: starting a process in a missing folder fails with a
+	// message that names the program.
+	if st, err := os.Stat(p.Cwd); err != nil || !st.IsDir() {
+		return nil, protocol.Errorf(protocol.CodeInvalidParams, "작업 폴더를 찾을 수 없습니다: %s", p.Cwd)
+	}
+	pi, err := locatePi(p.PiCliPath)
+	if err != nil {
+		return nil, err
+	}
+	node, err := findNode(pi)
+	if err != nil {
+		return nil, err
+	}
+	s := newSession(p.Cwd, c)
+	if err := s.start(p, pi, node); err != nil {
+		return nil, err
+	}
+	d.mu.Lock()
+	d.sessions[s.id] = s
+	d.order = append(d.order, s.id)
+	if !d.clients[c] {
+		s.leave(c) // it went while Pi started
+	}
+	d.mu.Unlock()
+	go func() {
+		<-s.pi.done
+		s.ended()
+		d.logf("Pi 종료 %s", s.id)
+		d.checkIdle()
+	}()
+	d.logf("세션 시작 %s cwd=%s pi=%s", s.id, p.Cwd, pi.Version)
+	return protocol.OpenResult{Session: s.summary()}, nil
+}
+
+// maxDirs is how many folders of one folder are listed.
+const maxDirs = 1000
+
+// listDir gives the folders in a folder; links to folders count. "" and ~
+// are the home folder, and what is relative is so to it.
+func listDir(path string) (any, error) {
+	home := userHome()
+	path = strings.TrimSpace(path)
+	switch {
+	case path == "" || path == "~":
+		path = home
+	case strings.HasPrefix(path, "~/"), strings.HasPrefix(path, `~\`):
+		path = filepath.Join(home, path[2:])
+	case !filepath.IsAbs(path):
+		path = filepath.Join(home, path)
+	}
+	path = filepath.Clean(path)
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("폴더가 없습니다: %s", path)
+	}
+	if !st.IsDir() {
+		return nil, fmt.Errorf("폴더가 아닙니다: %s", path)
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return nil, fmt.Errorf("폴더를 읽지 못했습니다: %w", err)
+	}
+	r := protocol.ListDirResult{Path: path, Home: home, Dirs: []string{}}
+	if up := filepath.Dir(path); up != path {
+		r.Parent = up
+	}
+	for _, e := range entries {
+		dir := e.IsDir()
+		if !dir && !e.Type().IsRegular() {
+			st, err := os.Stat(filepath.Join(path, e.Name()))
+			dir = err == nil && st.IsDir()
+		}
+		if dir {
+			r.Dirs = append(r.Dirs, e.Name())
+		}
+	}
+	slices.SortFunc(r.Dirs, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	if len(r.Dirs) > maxDirs {
+		r.Dirs, r.Truncated = r.Dirs[:maxDirs], true
+	}
+	return r, nil
+}
