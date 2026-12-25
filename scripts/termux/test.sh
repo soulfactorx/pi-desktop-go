@@ -122,6 +122,28 @@ i=0
 until grep -q '"status": "done"' "$HOME"/.pi-desktop-go/agent/data/tasks/*.json 2>/dev/null || [ $i -gt 90 ]; do i=$((i + 1)); sleep 1; done
 must "what is planned is done" "$(agent listTasks '[]')" '"status":"done".*답합니다'
 
+mkdir -p "$HOME/repo"
+(cd "$HOME/repo" && git init -q && git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m first)
+
+# A conversation goes to another computer as a file, with its folder.
+echo changed >"$HOME/repo/c.txt"
+opened=$(call OpenSession "[\"local\",{\"cwd\":\"$HOME/repo\"}]")
+moving=$(echo "$opened" | sed 's/.*"sessionId":"\([^"]*\)".*/\1/')
+call Send "[\"local\",\"$moving\",{\"type\":\"prompt\",\"message\":\"옮길 말\"}]" >/dev/null
+i=0
+until grep -q '답합니다' "$HOME"/.pi/agent/sessions/*repo--/*.jsonl 2>/dev/null || [ $i -gt 60 ]; do i=$((i + 1)); sleep 0.5; done
+packed=$(call MovePack "[\"local\",{\"path\":\"$(ls "$HOME"/.pi/agent/sessions/*repo--/*.jsonl)\",\"content\":\"all\",\"fullHistory\":true,\"password\":\"pw\"}]")
+must "a conversation is packed" "$packed" '"encrypted":true'
+part=$(call MoveRead "[\"local\",\"$(echo "$packed" | sed 's/.*"id":"\([A-Z0-9]*\)".*/\1/')\",0]" | sed 's/.*"data":"\([^"]*\)".*/\1/')
+into=$(call MoveBegin '["local"]' | tr -d '"\n')
+call MoveWrite "[\"local\",{\"id\":\"$into\",\"offset\":0,\"data\":\"$part\"}]" >/dev/null
+must "and needs its password" "$(call MoveLook "[\"local\",{\"id\":\"$into\"}]")" '"locked":true'
+must "it is unpacked elsewhere" "$(call MoveUnpack "[\"local\",{\"id\":\"$into\",\"password\":\"pw\",\"to\":\"~/elsewhere\"}]")" '"cwd":".*/elsewhere"'
+must "with what was not committed" "$(cat "$HOME/elsewhere/c.txt")" changed
+must "and is among the conversations there" "$(call History '["local",""]')" '"cwd":"[^"]*/elsewhere"'
+call CloseSession "[\"local\",\"$moving\"]" >/dev/null
+rm "$HOME/repo/c.txt"
+
 # Mate: a duty only looks and is stopped where it may not go; one that mends
 # does so beside the folder until it is applied; the phone is told, and can
 # stop it all, which only the app undoes.
@@ -131,8 +153,6 @@ until_mate() { # until_mate <what> <pattern>
 	until mate overview '[]' | grep -q -- "$2" || [ $i -gt 90 ]; do i=$((i + 1)); sleep 1; done
 	must "$1" "$(mate overview '[]')" "$2"
 }
-mkdir -p "$HOME/repo"
-(cd "$HOME/repo" && git init -q && git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m first)
 duty() { mate saveDuty "[{\"id\":\"\",\"name\":\"$1\",\"enabled\":true,\"cwd\":\"$HOME/repo\",\"prompt\":\"$2\",\"profile\":\"$3\",\"trigger\":{\"kind\":\"manual\"},\"createdAt\":0}]" | sed 's/.*"id":"\([^"]*\)".*/\1/'; }
 mate runNow "[\"$(duty looks '실행해: curl http://x.y' propose)\"]" >/dev/null
 until_mate "a duty is stopped where it may not go, and Mate asks" '"kind":"question"'

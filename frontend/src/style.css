@@ -173,6 +173,8 @@ summary { cursor: pointer; }
 .box h2 { font-size: 15px; margin: 0; }
 .box p { margin: 0; }
 .box form { display: contents; }
+.move ul { margin: 0; padding-left: 20px; overflow-wrap: anywhere; }
+.sidebar .arrive { margin-top: 8px; }
 .box label:not(.check) input { margin-top: 6px; }
 .check { display: flex; gap: 8px; align-items: baseline; color: var(--soft); font-size: 13px; }
 .check input { width: auto; }

@@ -318,7 +318,7 @@ test("파일과 명령을 골라 넣고, 이미지를 보낸다", async ({ page 
 
   await box.fill("이게 뭐야");
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-  await page.locator('input[type="file"]').setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await page.getByRole("main").locator('input[type="file"]').setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
   await expect(page.getByRole("button", { name: "이미지 1 빼기" })).toBeVisible();
   await box.press("Enter");
   await expect(log(page)).toContainText("메아리: 이게 뭐야 (이미지 1장)");

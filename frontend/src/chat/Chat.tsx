@@ -30,6 +30,8 @@ export function Chat(props: {
   onTerminal: (kind: "shell" | "pi", cwd: string) => void;
   /** The title may be another one now */
   onChanged: () => void;
+  /** To another computer, as a file */
+  onMove: (sessionFile: string) => void;
   onBack: () => void;
 }) {
   const { host, session } = props;
@@ -130,6 +132,7 @@ export function Chat(props: {
               { label: "같은 폴더에서 새 대화", run: () => void props.onOpen(cwd), disabled: !cwd },
               { label: "이 폴더에서 터미널", run: () => props.onTerminal("shell", cwd), disabled: !cwd },
               { label: "Pi 화면 (터미널)", run: () => props.onTerminal("pi", cwd), disabled: !cwd },
+              { label: "다른 컴퓨터로 옮기기", run: () => props.onMove(file!), disabled: !file || readOnly || chat.running || chat.items.length === 0 },
               { label: "Pi 다시 시작", run: () => void run(props.onRestart(session, cwd, file)), disabled: !cwd || readOnly || chat.running },
             ]}
           />

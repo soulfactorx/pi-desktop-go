@@ -6,6 +6,7 @@ import { AgentPanel } from "./agent/AgentPanel";
 import { Chat } from "./chat/Chat";
 import { Modal } from "./dialogs";
 import { PiPanel, type Tab } from "./PiPanel";
+import { MoveIn, MoveOut } from "./Move";
 import { MatePage } from "./mate/MatePage";
 import { Nav } from "./mate/Nav";
 import { useMate } from "./mate/useMate";
@@ -83,6 +84,10 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   const [opening, setOpening] = useState("");
   /** What is shown of Pi's own matters */
   const [pi, setPi] = useState<Tab>();
+  /** A conversation's file that goes to another computer, and a file from one */
+  const [leaving, setLeaving] = useState("");
+  const [arriving, setArriving] = useState<File>();
+  const arrival = useRef<HTMLInputElement>(null);
   const [question, setQuestion] = useState<TrustQuestion>();
 
   const [terminals, setTerminals] = useState<Terminal[]>([]);
@@ -440,6 +445,12 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
           {!list && !away && <p className="hint">{host === "local" ? "불러오는 중…" : "연결하는 중… 처음에는 필요한 프로그램을 보내느라 조금 걸립니다."}</p>}
           {list?.length === 0 && !viewer && !mates && <p className="hint">{space ? "Agent는 파일을 바꾸거나 명령을 실행하기 전에 묻고, 알게 된 것을 기억합니다. " : ""}폴더를 열면 대화가 시작됩니다.</p>}
           {!mates && <History list={history.filter((s) => !openFiles.has(s.path))} disabled={!!opening} onOpen={(s) => void open(s.cwd, s.path)} />}
+          {!mates && !viewer && list && (
+            <button className="ghost arrive" title="다른 컴퓨터에서 “다른 컴퓨터로 옮기기”로 만든 파일을 엽니다" disabled={!!opening} onClick={() => arrival.current!.click()}>
+              옮겨 온 대화 열기
+            </button>
+          )}
+          <input ref={arrival} type="file" aria-label="옮겨 온 파일" hidden onChange={(e) => (setArriving(e.target.files?.[0]), (e.target.value = ""))} />
         </nav>
         {notices !== "none" && (
           <button className="ghost" onClick={() => void allowNotices()}>
@@ -540,6 +551,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             onLogin={() => setPi("login")}
             onTerminal={(kind, cwd) => void openTerminal(kind, cwd)}
             onChanged={() => void refresh()}
+            onMove={setLeaving}
             onBack={() => select("")}
           />
         ) : (
@@ -580,6 +592,19 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
           folders={[...new Set([current, ...(list ?? []), ...history].flatMap((s) => s?.cwd ?? []))].slice(0, 20)}
           onModelsChanged={() => setSignedIn((n) => n + 1)}
           onClose={() => setPi(undefined)}
+        />
+      )}
+      {leaving && <MoveOut host={host} path={leaving} onClose={() => setLeaving("")} />}
+      {arriving && (
+        <MoveIn
+          host={host}
+          space={space}
+          file={arriving}
+          onOpen={(cwd, sessionFile) => {
+            setArriving(undefined);
+            void open(cwd, sessionFile);
+          }}
+          onClose={() => setArriving(undefined)}
         />
       )}
       {agent && <AgentPanel host={host} onClose={() => setAgent(false)} />}

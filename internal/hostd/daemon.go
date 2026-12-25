@@ -263,6 +263,28 @@ func (d *daemon) handle(c *client) {
 	h(protocol.MateImportMethod, params(func(p protocol.AgentImport) (any, error) {
 		return protocol.Later(func() (any, error) { return d.mate.copyOld(p.Look) }), nil
 	}))
+	h(protocol.MovePlanMethod, params(func(p protocol.MovePack) (any, error) {
+		return protocol.Later(func() (any, error) { return runMove("plan", map[string]any{"path": p.Path}) }), nil
+	}))
+	h(protocol.MovePackMethod, params(func(p protocol.MovePack) (any, error) {
+		return protocol.Later(func() (any, error) { return movePack(p) }), nil
+	}))
+	h(protocol.MoveBeginMethod, func(json.RawMessage) (any, error) { return newMove() })
+	h(protocol.MoveReadMethod, params(moveRead))
+	h(protocol.MoveWriteMethod, params(moveWrite))
+	h(protocol.MoveDropMethod, params(func(p protocol.MovePiece) (any, error) {
+		file, err := moveFile(p.ID)
+		if err == nil {
+			_ = os.Remove(file)
+		}
+		return nil, err
+	}))
+	h(protocol.MoveLookMethod, params(func(p protocol.MoveUnpack) (any, error) {
+		return protocol.Later(func() (any, error) { return moveLook(p) }), nil
+	}))
+	h(protocol.MoveUnpackMethod, params(func(p protocol.MoveUnpack) (any, error) {
+		return protocol.Later(func() (any, error) { return moveUnpack(p) }), nil
+	}))
 	h(protocol.AgentTasksMethod, func(json.RawMessage) (any, error) {
 		return append(d.scheduler.tasks(), d.mate.notes()...), nil
 	})
