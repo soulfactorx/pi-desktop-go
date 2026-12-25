@@ -15,6 +15,7 @@ import (
 	"os"
 
 	"github.com/soulfactorx/pi-desktop-go/internal/app"
+	"github.com/soulfactorx/pi-desktop-go/internal/hostd"
 	"github.com/soulfactorx/pi-desktop-go/internal/webserver"
 )
 
@@ -24,6 +25,7 @@ func main() {
 	flag.Parse()
 	a := app.New()
 	defer app.Stop(a)
+	app.SetDoor(a, webserver.NewDoor(a, os.DirFS(*dist), hostd.Home()))
 	go app.Push(context.Background(), a)
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
 	log.Printf("Pi Desktop dev server on http://%s", addr)

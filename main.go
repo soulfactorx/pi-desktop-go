@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/url"
 	"runtime"
@@ -22,6 +23,7 @@ import (
 	"github.com/soulfactorx/pi-desktop-go/frontend"
 	"github.com/soulfactorx/pi-desktop-go/internal/app"
 	"github.com/soulfactorx/pi-desktop-go/internal/desktop"
+	"github.com/soulfactorx/pi-desktop-go/internal/hostd"
 	"github.com/soulfactorx/pi-desktop-go/internal/hosts"
 	"github.com/soulfactorx/pi-desktop-go/internal/webserver"
 )
@@ -32,6 +34,9 @@ var icon []byte
 func main() {
 	desktop.FixPath()
 	a := app.New()
+	if ui, err := fs.Sub(frontend.Dist, "dist"); err == nil {
+		app.SetDoor(a, webserver.NewDoor(a, ui, hostd.Home()))
+	}
 	d := &Desktop{tray: desktop.HasTray()}
 	d.app = application.New(application.Options{
 		Name:        "Pi Desktop",

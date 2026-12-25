@@ -33,7 +33,8 @@ export function Chat(props: {
   const { host, session } = props;
   const { chat, state, loaded, snapshots, tell } = useSession(host, session);
   const ended = state?.gone || !!state?.exit || state?.session?.state === "exited";
-  const readOnly = state?.writer === "other";
+  const { viewer } = bridge.signIn;
+  const readOnly = viewer || state?.writer === "other";
   const known = useRef<SessionSummary>();
   known.current = props.summary ?? known.current ?? state?.session;
   const { cwd = "", sessionFile: file, title } = known.current ?? {};
@@ -117,18 +118,20 @@ export function Chat(props: {
         <strong>{title || (cwd ? folderName(cwd) : "대화")}</strong>
         <span className="path">{cwd}</span>
         {chat.running && <span className="working">작업 중…</span>}
-        <Menu
-          label="대화 메뉴"
-          items={[
-            { label: "이름 바꾸기", run: () => setPanel("name"), disabled: ended || readOnly },
-            { label: "대화의 갈래", run: () => setPanel("tree"), disabled: ended || readOnly },
-            { label: "컨텍스트 요약하기", run: () => void compact(), disabled: ended || readOnly || chat.running },
-            { label: "같은 폴더에서 새 대화", run: () => void props.onOpen(cwd), disabled: !cwd },
-            { label: "이 폴더에서 터미널", run: () => props.onTerminal("shell", cwd), disabled: !cwd },
-            { label: "Pi 로그인 (터미널)", run: () => props.onTerminal("pi", cwd), disabled: !cwd },
-            { label: "Pi 다시 시작", run: () => void run(props.onRestart(session, cwd, file)), disabled: !cwd || readOnly || chat.running },
-          ]}
-        />
+        {!viewer && (
+          <Menu
+            label="대화 메뉴"
+            items={[
+              { label: "이름 바꾸기", run: () => setPanel("name"), disabled: ended || readOnly },
+              { label: "대화의 갈래", run: () => setPanel("tree"), disabled: ended || readOnly },
+              { label: "컨텍스트 요약하기", run: () => void compact(), disabled: ended || readOnly || chat.running },
+              { label: "같은 폴더에서 새 대화", run: () => void props.onOpen(cwd), disabled: !cwd },
+              { label: "이 폴더에서 터미널", run: () => props.onTerminal("shell", cwd), disabled: !cwd },
+              { label: "Pi 로그인 (터미널)", run: () => props.onTerminal("pi", cwd), disabled: !cwd },
+              { label: "Pi 다시 시작", run: () => void run(props.onRestart(session, cwd, file)), disabled: !cwd || readOnly || chat.running },
+            ]}
+          />
+        )}
       </header>
 
       <div
@@ -162,17 +165,17 @@ export function Chat(props: {
               {state?.gone ? "이 대화는 더 이상 열려 있지 않습니다." : "Pi가 끝났습니다."}
               {state?.exit?.stderrTail.trim() && <pre>{state.exit.stderrTail.trim().split("\n").slice(-8).join("\n")}</pre>}
             </span>
-            {cwd && file && <button onClick={() => void run(props.onRestart(session, cwd, file))}>이어서 다시 열기</button>}
+            {cwd && file && !viewer && <button onClick={() => void run(props.onRestart(session, cwd, file))}>이어서 다시 열기</button>}
           </div>
         ) : (
           <>
-            {readOnly && (
+            {readOnly && !viewer && (
               <div className="banner">
                 <span>다른 앱이 이 대화에 입력하고 있어 보기만 할 수 있습니다.</span>
                 <button onClick={() => void run(bridge.claimWriter(host, session))}>제어 가져오기</button>
               </div>
             )}
-            {info.loaded && !info.model && (
+            {info.loaded && !info.model && !viewer && (
               <div className="banner">
                 <span>쓸 모델이 없습니다. 로그인하거나 모델을 고르세요.</span>
                 <button onClick={() => props.onTerminal("pi", cwd)}>로그인</button>
@@ -182,19 +185,21 @@ export function Chat(props: {
             {state?.dialogs.map((d) => (
               <Question key={d.id} dialog={d} disabled={readOnly} onAnswer={(reply) => void run(bridge.answer(host, session, { id: d.id, ...reply }))} />
             ))}
-            <Composer
-              host={host}
-              cwd={cwd}
-              draft={`pi-desktop.draft.${session}`}
-              fill={fill}
-              disabled={readOnly}
-              running={chat.running}
-              commands={info.commands}
-              sent={sent}
-              onSubmit={submit}
-              onStop={() => void run(stop())}
-              onProblem={tell}
-            />
+            {!viewer && (
+              <Composer
+                host={host}
+                cwd={cwd}
+                draft={`pi-desktop.draft.${session}`}
+                fill={fill}
+                disabled={readOnly}
+                running={chat.running}
+                commands={info.commands}
+                sent={sent}
+                onSubmit={submit}
+                onStop={() => void run(stop())}
+                onProblem={tell}
+              />
+            )}
             {info.loaded && (
               <div className="info">
                 <button className="ghost" title="모델 고르기" aria-label="모델 고르기" disabled={readOnly} onClick={() => setPanel("model")}>

@@ -460,6 +460,65 @@ HOME=${far} PI_CODING_AGENT_DIR=${far}/agent exec sh -c "$last"
   rmSync(far, { recursive: true, force: true, maxRetries: 5 });
 });
 
+test("다른 기기의 브라우저는 비밀번호로 들어오고, 보기 전용은 보기만 한다", async ({ page, browser }) => {
+  await openFolder(page);
+  await say(page, "여기 이야기");
+  await page.getByRole("button", { name: "다른 기기에서 접속" }).click();
+  const box = page.getByRole("dialog");
+  await box.getByRole("button", { name: "접속 켜기" }).click();
+  const made = box.getByRole("status").locator("code");
+  const password = await made.innerText();
+  await expect(box).toContainText(/https:\/\/[\d.]+:\d+/);
+  const { port: open } = JSON.parse(readFileSync(join(home, "access.json"), "utf8")) as { port: number };
+
+  const visit = async () => {
+    const page = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage();
+    await page.goto(`https://127.0.0.1:${open}/`);
+    return page;
+  };
+  const enter = async (page: Page, password: string) => {
+    await page.getByLabel("비밀번호").fill(password);
+    await page.getByRole("button", { name: "들어가기" }).click();
+  };
+  const other = await visit();
+  await enter(other, "wrong");
+  await expect(other.getByRole("alert")).toContainText("비밀번호가 다릅니다");
+  await enter(other, password);
+  await nav(other).getByText("여기 이야기").click();
+  await say(other, "세기");
+  await expect(log(page)).toContainText(counted, { timeout: 15_000 });
+  await expect(log(other)).toContainText(counted);
+  await expect(other.getByRole("button", { name: "다른 기기에서 접속" })).toHaveCount(0);
+
+  await box.getByRole("button", { name: "보기 전용 비밀번호 만들기" }).click();
+  await expect(made).not.toHaveText(password);
+  const viewer = await visit();
+  await enter(viewer, await made.innerText());
+  await nav(viewer).getByText("여기 이야기").click();
+  await expect(log(viewer)).toContainText(counted);
+  await expect(viewer.getByRole("button", { name: "폴더 열기" })).toHaveCount(0);
+  await expect(viewer.getByLabel("메시지", { exact: true })).toHaveCount(0);
+  await expect(viewer.getByRole("alert")).toHaveCount(0);
+
+  // The server starts again: they stay in. A new password: they don't.
+  await stop();
+  await start();
+  await expect(async () => {
+    await say(other, "또");
+    await expect(log(other)).toContainText("또", { timeout: 1000 });
+  }).toPass();
+  await page.reload();
+  await page.getByRole("button", { name: "다른 기기에서 접속" }).click();
+  await box.getByRole("button", { name: "비밀번호 새로 만들기", exact: true }).click();
+  await expect(other.getByLabel("비밀번호")).toBeVisible();
+  await expect(nav(viewer)).toContainText("여기 이야기");
+  await box.getByRole("button", { name: "접속 끄기" }).click();
+  await expect(box.getByRole("button", { name: "접속 켜기" })).toBeVisible();
+  await expect(fetch(`http://127.0.0.1:${open}/`)).rejects.toThrow();
+  await other.context().close();
+  await viewer.context().close();
+});
+
 test("휴대폰에서는 목록과 대화를 하나씩 보이고, 엔터는 줄을 바꾼다", async ({ browser }) => {
   const phone = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
   const page = await phone.newPage();

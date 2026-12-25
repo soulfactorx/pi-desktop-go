@@ -28,6 +28,7 @@ type App struct {
 	asked   atomic.Int64 // when a page last asked for the sessions, see Looking
 	seen    atomic.Int64 // the same, but for Hidden
 	push    *push.Center
+	door    Door                               // nil where it can't be opened to other devices
 	updater *update.Updater                    // nil where the program doesn't update itself
 	show    atomic.Pointer[func(Notice) error] // set where notices are shown without a browser
 }

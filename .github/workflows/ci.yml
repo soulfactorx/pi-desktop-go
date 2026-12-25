@@ -35,6 +35,19 @@ jobs:
         run: go run ./cmd/build
       - name: Vet and test
         run: go vet ./... && go test ./...
+      - name: A Linux inside Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:WSL_UTF8 = "1"
+          wsl --install -d Ubuntu-24.04 --no-launch
+          wsl -d Ubuntu-24.04 -u root --exec uname -a
+          $env:CGO_ENABLED = "0"; $env:GOOS = "linux"
+          go build -o "$env:RUNNER_TEMP/pi-desktop-host" ./cmd/pi-desktop-host
+          $env:GOOS = ""; $env:WSL_UTF8 = ""
+          $env:PI_DESKTOP_TEST_WSL = "Ubuntu-24.04"
+          $env:PI_DESKTOP_TEST_WSL_DAEMON = "$env:RUNNER_TEMP/pi-desktop-host"
+          go test -count=1 -v -run TestWSL ./internal/remote
       - uses: actions/upload-artifact@v4
         with:
           name: pi-desktop-${{ runner.os }}-${{ runner.arch }}

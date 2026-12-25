@@ -1,9 +1,9 @@
 // Package webserver serves the UI to a browser: the pages, the App's methods
 // at /api/call/<Method> and a session's events at /api/stream.
 //
-// It asks for no password, so it is for this machine only: whoever may call
-// it can run programs through Pi. It answers only requests made to a
-// loopback name, from pages it served itself.
+// Whoever may call it can run programs through Pi. Handler asks for no
+// password, so it is for this machine only: it answers only requests made to
+// a loopback name, from pages it served itself. Door is for other devices.
 package webserver
 
 import (
@@ -29,10 +29,7 @@ const maxBody = 64 << 20
 
 // Handler serves a, with the built pages ui.
 func Handler(a *app.App, ui fs.FS) http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/call/{method}", func(w http.ResponseWriter, r *http.Request) { call(w, r, reflect.ValueOf(a)) })
-	mux.HandleFunc("GET /api/stream", func(w http.ResponseWriter, r *http.Request) { stream(w, r, a) })
-	mux.Handle("GET /", http.FileServerFS(ui))
+	mux := routes(a, ui, func(string, []json.RawMessage) error { return nil })
 	return Page(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if why := refuse(r); why != "" {
 			http.Error(w, why, http.StatusForbidden)
@@ -40,6 +37,18 @@ func Handler(a *app.App, ui fs.FS) http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	}))
+}
+
+// routes is the whole site; may tells why a call isn't allowed.
+func routes(a *app.App, ui fs.FS, may func(method string, args []json.RawMessage) error) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/call/{method}", func(w http.ResponseWriter, r *http.Request) { call(w, r, reflect.ValueOf(a), may) })
+	mux.HandleFunc("GET /api/stream", func(w http.ResponseWriter, r *http.Request) { stream(w, r, a) })
+	mux.HandleFunc("GET /api/session", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, map[string]bool{"signedIn": true})
+	})
+	mux.Handle("GET /", http.FileServerFS(ui))
+	return mux
 }
 
 // refuse tells why a request isn't answered. A name that is not this
@@ -54,6 +63,10 @@ func refuse(r *http.Request) string {
 	if ip := net.ParseIP(strings.Trim(host, "[]")); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
 		return "이 주소로는 열 수 없습니다"
 	}
+	return refuseOrigin(r)
+}
+
+func refuseOrigin(r *http.Request) string {
 	if o := r.Header.Get("Origin"); o != "" {
 		if u, err := url.Parse(o); err != nil || u.Host != r.Host {
 			return "다른 페이지에서 온 요청입니다"
@@ -72,7 +85,7 @@ func fail(w http.ResponseWriter, code int, err error) {
 }
 
 // call calls a method with the arguments in the body, a JSON array.
-func call(w http.ResponseWriter, r *http.Request, target reflect.Value) {
+func call(w http.ResponseWriter, r *http.Request, target reflect.Value, may func(string, []json.RawMessage) error) {
 	m := target.MethodByName(r.PathValue("method"))
 	if !m.IsValid() {
 		fail(w, http.StatusNotFound, fmt.Errorf("모르는 메서드입니다: %s", r.PathValue("method")))
@@ -104,6 +117,10 @@ func call(w http.ResponseWriter, r *http.Request, target reflect.Value) {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
+	if err := may(r.PathValue("method"), raw); err != nil {
+		fail(w, http.StatusForbidden, err)
+		return
+	}
 	var result any
 	for _, v := range m.Call(args) {
 		if v.Type() == errorType {
@@ -115,8 +132,12 @@ func call(w http.ResponseWriter, r *http.Request, target reflect.Value) {
 		}
 		result = v.Interface()
 	}
+	answer(w, result)
+}
+
+func answer(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(result)
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 // stream sends a session as server-sent events. Each has as its id the last

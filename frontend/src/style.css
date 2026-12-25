@@ -62,6 +62,11 @@ input, textarea { font: inherit; color: inherit; background: var(--bg); border: 
 .pair { display: flex; gap: 10px; }
 .pair label:first-child { flex: 2; }
 .pair label { flex: 1; min-width: 0; }
+.access { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.access code { overflow-wrap: anywhere; user-select: all; }
+.access.made { background: var(--raised); border: 1px solid var(--accent); border-radius: 7px; padding: 10px; }
+.access.made code { font-size: 18px; }
+.gate { max-width: 340px; margin: 0 auto; padding: 18vh 20px 0; display: flex; flex-direction: column; gap: 12px; }
 .said { white-space: pre-wrap; }
 .entry { display: flex; align-items: center; border-radius: 7px; }
 .entry:hover { background: var(--raised); }
