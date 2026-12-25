@@ -1,32 +1,66 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as bridge from "./bridge";
-import type { PiStatus, SessionSummary, StoredSession, Terminal } from "./bridge";
+import type { HostEntry, PiStatus, SessionSummary, StoredSession, Terminal } from "./bridge";
 import { Chat } from "./chat/Chat";
 import { Modal } from "./dialogs";
 import { FolderPicker } from "./FolderPicker";
 import { History } from "./History";
+import { Hosts, isKeyProblem, keyCommand } from "./Hosts";
 import * as notify from "./notify";
 import { holdKeyboard } from "./touch";
 import { TerminalPanel } from "./TerminalPanel";
 import { folderName, message } from "./text";
 
 /** This machine. SSH and WSL hosts come later (docs/DESIGN.md). */
-const HOST = "local";
+const LOCAL: HostEntry = { id: "local", name: "이 기기" };
 /** Remembered for this window alone: each may show another conversation. */
 const SELECTED = "pi-desktop.session";
+const CHOSEN_HOST = "pi-desktop.host";
+/** The version this page came from */
+let loaded: string | undefined;
 
 interface TrustQuestion {
   cwd: string;
   answer: (choice: "always" | "once" | "no" | undefined) => void;
 }
 
+/** The machine whose conversations are shown, and what is to be done once it is. */
+interface Place {
+  host: string;
+  /** Typed into a new shell there */
+  command?: string;
+}
+
 export function App() {
+  const [place, setPlace] = useState<Place>(() => ({ host: sessionStorage.getItem(CHOSEN_HOST) ?? "local" }));
+  const [hosts, setHosts] = useState<HostEntry[]>([LOCAL]);
+  const go = useCallback((to: Place) => {
+    sessionStorage.setItem(CHOSEN_HOST, to.host);
+    setPlace(to);
+  }, []);
+  const readHosts = useCallback(async () => {
+    const now = await bridge.hosts();
+    setHosts(now);
+    // One that is no more can't be shown.
+    if (!now.some((h) => h.id === (sessionStorage.getItem(CHOSEN_HOST) ?? "local"))) go({ host: "local" });
+  }, [go]);
+  useEffect(() => void readHosts().catch(() => {}), [readHosts]);
+  return <Workspace key={place.host} host={place.host} command={place.command} hosts={hosts} onGo={go} onHostsChanged={readHosts} />;
+}
+
+/** One machine's conversations and terminals. */
+function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; onGo: (to: Place) => void; onHostsChanged: () => Promise<void> }) {
+  const { host, onGo } = props;
+  const here = props.hosts.find((h) => h.id === host);
   const [list, setList] = useState<SessionSummary[]>();
   const [history, setHistory] = useState<StoredSession[]>([]);
-  const [selected, setSelected] = useState(() => sessionStorage.getItem(SELECTED) ?? "");
+  const [selected, setSelected] = useState(() => sessionStorage.getItem(`${SELECTED}.${host}`) ?? "");
   const [status, setStatus] = useState<PiStatus>();
   const [outdated, setOutdated] = useState(false);
   const [problem, setProblem] = useState("");
+  /** Why this machine can't be reached now */
+  const [away, setAway] = useState("");
+  const [managing, setManaging] = useState(false);
   const [picking, setPicking] = useState(false);
   const [opening, setOpening] = useState("");
   const [question, setQuestion] = useState<TrustQuestion>();
@@ -48,15 +82,16 @@ export function App() {
   const last = useRef<SessionSummary[]>();
   const refresh = useCallback(async () => {
     try {
-      const now = await bridge.sessions(HOST);
-      if (document.hidden && notify.showsItself()) void notify.show(notify.whatIsNew(last.current, now));
+      const now = await bridge.sessions(host);
+      if (document.hidden && notify.showsItself()) void notify.show(notify.whatIsNew(host, last.current, now));
       last.current = now;
       setList(now);
+      setAway("");
       setProblem("");
     } catch (e) {
-      setProblem(message(e));
+      setAway(message(e));
     }
-  }, []);
+  }, [host]);
 
   useEffect(() => {
     let stopped = false;
@@ -77,22 +112,21 @@ export function App() {
   const files = list?.map((s) => `${s.sessionFile} ${s.title} ${s.busy}`).join("\n");
   useEffect(() => {
     const load = () => {
-      if (!document.hidden) bridge.history(HOST).then(setHistory, () => {}); // an older daemon has none
+      if (!document.hidden) bridge.history(host).then(setHistory, () => {}); // an older daemon has none
     };
     if (files === undefined) return;
     load();
     document.addEventListener("visibilitychange", load);
     return () => document.removeEventListener("visibilitychange", load);
-  }, [files]);
+  }, [files, host]);
 
   // This page came from the version that ran then. Once another runs, it
   // loads again; what was being written is kept (Composer).
   const [version, setVersion] = useState<{ version: string; ready?: string }>();
-  const loaded = useRef<string>();
   const checkVersion = useCallback(async () => {
     const now = await bridge.updateStatus();
-    loaded.current ??= now.version;
-    if (loaded.current !== now.version) location.reload();
+    loaded ??= now.version;
+    if (loaded !== now.version) location.reload();
     setVersion(now);
   }, []);
   useEffect(() => {
@@ -122,21 +156,29 @@ export function App() {
     });
 
   const checkHost = useCallback(() => {
-    bridge.piStatus(HOST).then(setStatus, () => setStatus(undefined));
-    bridge.hostOutdated(HOST).then(setOutdated, () => {});
-    bridge.terminals(HOST).then(setTerminals, () => {});
-  }, []);
+    bridge.piStatus(host).then(setStatus, () => setStatus(undefined));
+    bridge.hostOutdated(host).then(setOutdated, () => {});
+    bridge.terminals(host).then(setTerminals, () => {});
+  }, [host]);
   useEffect(checkHost, [checkHost]);
 
   const select = useCallback((id: string) => {
-    sessionStorage.setItem(SELECTED, id);
+    sessionStorage.setItem(`${SELECTED}.${host}`, id);
     setSelected(id);
-  }, []);
+  }, [host]);
 
   const [notices, setNotices] = useState<notify.State>("none");
   const [tested, setTested] = useState("");
   useEffect(() => void notify.setUp().then(setNotices), []);
-  useEffect(() => notify.onChosen(select), [select]);
+  useEffect(
+    () =>
+      notify.onChosen((there, session) => {
+        if (there === host) return select(session);
+        sessionStorage.setItem(`${SELECTED}.${there}`, session);
+        onGo({ host: there });
+      }),
+    [select, host, onGo],
+  );
   const allowNotices = () =>
     attempt(async () => {
       setTested("");
@@ -148,11 +190,11 @@ export function App() {
 
   /** Asks what to do with a project's own extensions and settings, when nothing was decided yet. */
   const trustFor = async (cwd: string): Promise<{ trust?: "yes" | "no" } | undefined> => {
-    const known = await bridge.trust(HOST, cwd).catch(() => undefined);
+    const known = await bridge.trust(host, cwd).catch(() => undefined);
     if (known?.effective !== "ask") return {};
     const choice = await new Promise<"always" | "once" | "no" | undefined>((answer) => setQuestion({ cwd, answer }));
     setQuestion(undefined);
-    if (choice === "always") await bridge.setTrust(HOST, cwd, true);
+    if (choice === "always") await bridge.setTrust(host, cwd, true);
     return choice && (choice === "always" ? {} : { trust: choice === "once" ? "yes" : "no" });
   };
 
@@ -165,7 +207,7 @@ export function App() {
     try {
       const trust = await trustFor(cwd);
       if (!trust) return;
-      const session = await bridge.openSession(HOST, { cwd, sessionFile, ...trust });
+      const session = await bridge.openSession(host, { cwd, sessionFile, ...trust });
       select(session.sessionId);
       await refresh();
     } catch (e) {
@@ -178,14 +220,14 @@ export function App() {
 
   const restart = async (session: string, cwd: string, sessionFile?: string) => {
     // It may be gone already, with the daemon that had it.
-    await bridge.closeSession(HOST, session).catch(() => {});
+    await bridge.closeSession(host, session).catch(() => {});
     setList((all) => all?.filter((s) => s.sessionId !== session));
     // A conversation that nothing was said in has no file yet.
-    const saved = sessionFile && (await bridge.history(HOST)).some((s) => s.path === sessionFile);
+    const saved = sessionFile && (await bridge.history(host)).some((s) => s.path === sessionFile);
     setOpening(folderName(cwd));
     try {
       const trust = await trustFor(cwd);
-      const opened = await bridge.openSession(HOST, { cwd, sessionFile: saved ? sessionFile : undefined, ...trust });
+      const opened = await bridge.openSession(host, { cwd, sessionFile: saved ? sessionFile : undefined, ...trust });
       select(opened.sessionId);
       await refresh();
     } finally {
@@ -206,26 +248,48 @@ export function App() {
   const close = (s: SessionSummary, sure = false) =>
     attempt(async () => {
       // The list can be two seconds old.
-      if (!sure && (await bridge.sessions(HOST)).some((now) => now.sessionId === s.sessionId && now.busy)) return setClosing(s);
+      if (!sure && (await bridge.sessions(host)).some((now) => now.sessionId === s.sessionId && now.busy)) return setClosing(s);
       setClosing(undefined);
-      await bridge.closeSession(HOST, s.sessionId);
+      await bridge.closeSession(host, s.sessionId);
       if (selected === s.sessionId) select("");
       await refresh();
     });
 
-  const openTerminal = (kind: Terminal["kind"], cwd: string) =>
+  const openTerminal = (kind: Terminal["kind"], cwd: string, command = "") =>
     attempt(async () => {
       holdKeyboard();
-      const opened = await bridge.openTerminal(HOST, { cwd, kind, cols: 80, rows: 24 });
-      first.current[opened.id] = kind === "pi" ? "/login\r" : "";
+      const opened = await bridge.openTerminal(host, { cwd, kind, cols: 80, rows: 24 });
+      first.current[opened.id] = kind === "pi" ? "/login\r" : command;
       setTerminals((all) => [...all, opened]);
       setTerminal(opened.id);
       setPanel(true);
     });
 
+  const begin = useRef(props.command);
+  useEffect(() => {
+    const command = begin.current;
+    begin.current = undefined;
+    if (command) void openTerminal("shell", "~", command);
+    // Once, when this machine is shown.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const [reaching, setReaching] = useState(false);
+  const reconnect = async () => {
+    setReaching(true);
+    try {
+      await bridge.reconnect(host);
+      checkHost();
+    } catch {
+      // refresh tells why
+    }
+    await refresh();
+    setReaching(false);
+  };
+
   const closeTerminal = (id: string) =>
     attempt(async () => {
-      await bridge.closeTerminal(HOST, id);
+      await bridge.closeTerminal(host, id);
       const left = terminals.filter((t) => t.id !== id);
       setTerminals(left);
       setSignedIn((n) => n + 1);
@@ -248,7 +312,7 @@ export function App() {
     attempt(async () => {
       setOpening("새 버전");
       try {
-        await bridge.restartHost(HOST);
+        await bridge.restartHost(host);
         setTerminals([]);
         setPanel(false);
         await refresh();
@@ -276,6 +340,18 @@ export function App() {
             </button>
           </span>
         </header>
+        <div className="hosts">
+          <select aria-label="컴퓨터" value={host} onChange={(e) => onGo({ host: e.target.value })}>
+            {props.hosts.map((h) => (
+              <option key={h.id} value={h.id}>
+                {h.name}
+              </option>
+            ))}
+          </select>
+          <button className="ghost" title="컴퓨터 추가와 관리" aria-label="컴퓨터 추가와 관리" onClick={() => setManaging(true)}>
+            ＋
+          </button>
+        </div>
         <button className="primary" onClick={() => void pick()} disabled={!!opening}>
           {opening ? `${opening} 여는 중…` : "폴더 열기"}
         </button>
@@ -292,6 +368,7 @@ export function App() {
               </button>
             </div>
           ))}
+          {!list && !away && <p className="hint">{host === "local" ? "불러오는 중…" : "연결하는 중… 처음에는 필요한 프로그램을 보내느라 조금 걸립니다."}</p>}
           {list?.length === 0 && <p className="hint">폴더를 열면 대화가 시작됩니다.</p>}
           <History list={history.filter((s) => !openFiles.has(s.path))} disabled={!!opening} onOpen={(s) => void open(s.cwd, s.path)} />
         </nav>
@@ -313,6 +390,17 @@ export function App() {
         )}
       </aside>
       <main>
+        {away && (
+          <div className="banner error" role="alert">
+            <span className="said">{away}</span>
+            <span className="actions">
+              {here?.ssh && isKeyProblem(away) && <button onClick={() => onGo({ host: "local", command: keyCommand(here.ssh!) })}>이 기기의 키 등록</button>}
+              <button onClick={() => void reconnect()} disabled={reaching}>
+                {reaching ? "연결하는 중…" : "다시 연결"}
+              </button>
+            </span>
+          </div>
+        )}
         {problem && (
           <div className="banner error" role="alert">
             <span>{problem}</span>
@@ -354,7 +442,7 @@ export function App() {
         {selected ? (
           <Chat
             key={selected}
-            host={HOST}
+            host={host}
             session={selected}
             summary={current}
             signedIn={signedIn}
@@ -369,7 +457,7 @@ export function App() {
         )}
         {panel && (
           <TerminalPanel
-            host={HOST}
+            host={host}
             list={terminals}
             selected={terminal}
             first={first.current}
@@ -381,7 +469,8 @@ export function App() {
           />
         )}
       </main>
-      {picking && <FolderPicker host={HOST} onPick={(d) => void open(d)} onCancel={() => setPicking(false)} />}
+      {picking && <FolderPicker host={host} onPick={(d) => void open(d)} onCancel={() => setPicking(false)} />}
+      {managing && <Hosts hosts={props.hosts} onChanged={props.onHostsChanged} onGo={onGo} onClose={() => setManaging(false)} />}
       {closing && (
         <Modal label="작업 중인 대화를 닫을까요?" onClose={() => setClosing(undefined)}>
           <h2>작업 중인 대화를 닫을까요?</h2>

@@ -9,13 +9,19 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
+
+// systems are those a release can set up over SSH or in WSL.
+var systems = []string{"linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "android-arm64"}
 
 func main() {
 	goos := flag.String("os", runtime.GOOS, "system to build for")
@@ -47,8 +53,37 @@ func build(goos, goarch string, onlyHost, server, noUI bool, version string) err
 	}
 	// It is the same whenever its code is, whatever the commit or the
 	// release: another daemon means conversations to start again.
-	if err := run(".", append(target, "CGO_ENABLED=0"), "go", "build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w",
-		"-o", filepath.Join(bin, "pi-desktop-host"+exe), "./cmd/pi-desktop-host"); err != nil || onlyHost {
+	daemon := func(target []string, file string) error {
+		return run(".", append(target, "CGO_ENABLED=0"), "go", "build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w", "-o", file, "./cmd/pi-desktop-host")
+	}
+	if err := daemon(target, filepath.Join(bin, "pi-desktop-host"+exe)); err != nil || onlyHost {
+		return err
+	}
+	// A release goes to other systems too, over SSH (internal/remote): their
+	// programs are files of the release, the app knows only their digests.
+	if err := os.RemoveAll(filepath.Join("build", "hosts")); err != nil {
+		return err
+	}
+	digests := map[string]string{}
+	if version != "" {
+		for _, system := range systems {
+			file := filepath.Join("build", "hosts", "pi-desktop-host-"+system)
+			other, arch, _ := strings.Cut(system, "-")
+			if err := daemon([]string{"GOOS=" + other, "GOARCH=" + arch}, file); err != nil {
+				return err
+			}
+			b, err := os.ReadFile(file)
+			if err != nil {
+				return err
+			}
+			digests[system] = fmt.Sprintf("%x", sha256.Sum256(b))
+		}
+	}
+	list, err := json.Marshal(digests)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(bin, "others.json"), list, 0o600); err != nil {
 		return err
 	}
 	if !noUI {

@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os/exec"
 	"path/filepath"
 	"sync/atomic"
@@ -25,6 +24,7 @@ import (
 // isn't for pages is a function of this package.
 type App struct {
 	local   *hosts.Host
+	others  others       // the machines the user added, and Windows' own Linux
 	asked   atomic.Int64 // when a page last asked for the sessions, see Looking
 	seen    atomic.Int64 // the same, but for Hidden
 	push    *push.Center
@@ -33,7 +33,7 @@ type App struct {
 }
 
 func New() *App {
-	return &App{push: push.New(filepath.Join(hostd.Home(), "push.json")), local: hosts.New(func() (*exec.Cmd, string, error) {
+	return &App{push: push.New(filepath.Join(hostd.Home(), "push.json")), local: hosts.New(func(bool) (*exec.Cmd, string, error) {
 		path, build, err := hostbin.Path()
 		if err != nil {
 			return nil, "", err
@@ -43,7 +43,10 @@ func New() *App {
 }
 
 // Stop ends the connections; the daemons go on.
-func Stop(a *App) { a.local.Close() }
+func Stop(a *App) {
+	a.local.Close()
+	a.others.close()
+}
 
 // FollowRequest is what a page asks to follow.
 type FollowRequest struct {
@@ -61,13 +64,12 @@ func Follow(ctx context.Context, a *App, r FollowRequest, send func(hosts.Batch)
 	return h.Follow(ctx, r.Session, r.After, send)
 }
 
-// host finds a host by its name; "" is this machine. SSH and WSL hosts come
-// later (docs/DESIGN.md).
+// host finds a host by its id; "" is this machine.
 func (a *App) host(name string) (*hosts.Host, error) {
 	if name == "" || name == "local" {
 		return a.local, nil
 	}
-	return nil, fmt.Errorf("모르는 호스트입니다: %s", name)
+	return a.others.get(name)
 }
 
 // ask calls a daemon. wait covers what is quick; opening and asking Pi have

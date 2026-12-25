@@ -2,7 +2,7 @@
 
 [Pi 코딩 에이전트](https://pi.dev)의 데스크톱 앱입니다. [pi-desktop](https://github.com/soulfactorx/pi-desktop)(Electron)을 Go, [Wails v3](https://v3.wails.io), React로 다시 만드는 중입니다.
 
-지금은 **M1(채팅)** 단계입니다. 창이나 앱을 닫아도 진행 중인 답이 이어지고, 지난 대화 다시 열기, 대화의 갈래, 모델 고르기, 이미지 첨부, 터미널을 쓸 수 있습니다. 다음 단계는 [docs/DESIGN.md](docs/DESIGN.md)에 있습니다.
+지금은 **M2(호스트와 웹)** 단계입니다. 창이나 앱을 닫아도 진행 중인 답이 이어지고, 지난 대화 다시 열기, 대화의 갈래, 모델 고르기, 이미지 첨부, 터미널을 쓸 수 있습니다. 다음 단계는 [docs/DESIGN.md](docs/DESIGN.md)에 있습니다.
 
 ## 필요한 것
 
@@ -41,6 +41,10 @@ pi-desktop-server
 작업이 끝나거나 Pi가 물으면 휴대폰 알림이 옵니다. 화면 목록 아래의 "작업이 끝나면 알림 받기"를 한 번 누르면 켜집니다. 브라우저의 푸시 서비스(Chrome은 구글)를 거치므로 탭을 닫아도 오지만, 서버가 켜져 있고 인터넷에 붙어 있어야 합니다. 내용은 암호화해 보냅니다. [Termux:API 앱](https://github.com/termux/termux-api#installation)과 `pkg install termux-api`가 있으면 인터넷 없이 Termux의 알림으로 옵니다. 없어도 됩니다.
 
 브라우저가 열리지 않으면 화면에 나온 주소를 여세요. 주소에 붙은 열쇠가 있어야 들어갈 수 있습니다. 휴대폰의 다른 앱도 `127.0.0.1`에 닿을 수 있기 때문입니다.
+
+## 다른 컴퓨터의 Pi 쓰기
+
+목록 위의 **＋**에서 `user@주소`를 넣으면 SSH로 이어 그 컴퓨터(Linux, macOS, Android의 Termux)의 Pi와 터미널을 씁니다. 그곳에는 Node.js와 Pi만 있으면 됩니다. 필요한 데몬 프로그램은 앱이 처음 한 번 보냅니다(`~/.pi-desktop-go/pi/bin`). 연결이 끊겨도 작업은 그곳에서 이어지고, 다시 붙으면 빠진 내용 없이 보입니다. 로그인은 키로만 합니다. 키가 등록되지 않았으면 화면의 **이 기기의 키 등록**이 터미널에서 `ssh-copy-id`를 실행합니다. Termux에서는 먼저 `pkg install openssh`가 필요합니다. Windows에서는 WSL 배포판도 같은 목록에 나옵니다.
 
 ## 개발
 

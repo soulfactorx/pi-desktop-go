@@ -55,6 +55,14 @@ input, textarea { font: inherit; color: inherit; background: var(--bg); border: 
 .sidebar h2 { font-size: 12px; font-weight: 600; color: var(--soft); margin: 14px 6px 4px; }
 .sidebar input { margin: 2px 0 6px; padding: 4px 8px; }
 .sidebar footer { color: var(--soft); font-size: 12px; padding-left: 6px; }
+.hosts { display: flex; gap: 4px; }
+.hosts select { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; }
+.known { display: flex; align-items: center; gap: 4px; }
+.known > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pair { display: flex; gap: 10px; }
+.pair label:first-child { flex: 2; }
+.pair label { flex: 1; min-width: 0; }
+.said { white-space: pre-wrap; }
 .entry { display: flex; align-items: center; border-radius: 7px; }
 .entry:hover { background: var(--raised); }
 .entry.selected { background: var(--selected); }
@@ -214,7 +222,9 @@ main .terminals { height: 42%; min-height: 160px; border-top: 1px solid var(--li
   .entry > button:first-child { padding: 10px 6px; }
   .entry .close, .back { min-width: 44px; min-height: 44px; font-size: 20px; }
   .back { display: block; }
-  input, textarea { font-size: 16px; }
+  input, textarea, .hosts select { font-size: 16px; }
+  .hosts select, .hosts button, .known button { min-height: 44px; }
+  .hosts button { min-width: 44px; font-size: 18px; }
   .chat > header { align-items: center; gap: 4px; padding: 4px 14px 4px 4px; }
   .chat > header .path { display: none; }
   .chat > header strong { flex: 1; }

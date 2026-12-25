@@ -59,6 +59,14 @@ type Updater struct {
 	ready string
 }
 
+// Releases is the address the releases are under.
+func Releases() string {
+	if other := os.Getenv(fromEnv); other != "" {
+		return other
+	}
+	return from
+}
+
 // New returns nil for a program that is no release, or that can't tell where
 // it is: Termux from Google Play starts programs through Android's linker.
 func New() *Updater {
@@ -69,11 +77,7 @@ func New() *Updater {
 	if err != nil || Version == "dev" || !strings.HasPrefix(filepath.Base(exe), name) {
 		return nil
 	}
-	base := from
-	if other := os.Getenv(fromEnv); other != "" {
-		base = other
-	}
-	return &Updater{base: base, exe: exe, client: outbound.Client(15 * time.Minute), start: replace}
+	return &Updater{base: Releases(), exe: exe, client: outbound.Client(15 * time.Minute), start: replace}
 }
 
 // replace runs exe in this process's place, in the same terminal.

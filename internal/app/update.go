@@ -48,6 +48,11 @@ func Unattended(a *App) bool {
 	if time.Since(time.UnixMilli(a.seen.Load())) < awayFor {
 		return false
 	}
-	list, err := ask[[]protocol.SessionSummary](a, "local", protocol.SessionList, nil, quick)
-	return err == nil && !slices.ContainsFunc(list, func(s protocol.SessionSummary) bool { return s.Busy })
+	for _, host := range append([]string{"local"}, a.others.connected()...) {
+		list, err := ask[[]protocol.SessionSummary](a, host, protocol.SessionList, nil, quick)
+		if err != nil || slices.ContainsFunc(list, func(s protocol.SessionSummary) bool { return s.Busy }) {
+			return false
+		}
+	}
+	return true
 }

@@ -115,7 +115,12 @@ jobs:
           path: t/release
           retention-days: 7
       - name: Try it in Termux
-        run: docker run --rm --privileged -v "$PWD/t:/t:ro" termux/termux-docker:aarch64 bash /t/test.sh /t
+        run: |
+          npm install -g --ignore-scripts @earendil-works/pi-coding-agent
+          ssh-keygen -q -t ed25519 -N '' -f t/key && chmod a+r t/key
+          mkdir -p ~/.ssh && cat t/key.pub >>~/.ssh/authorized_keys && chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys && chmod go-w ~
+          sudo systemctl start ssh
+          docker run --rm --privileged --network host -e TERMUX_TEST_SSH="$USER@127.0.0.1" -v "$PWD/t:/t:ro" termux/termux-docker:aarch64 bash /t/test.sh /t
 
   # Every state of main that passed becomes a release, which the servers out
   # there fetch and start by themselves (internal/update).

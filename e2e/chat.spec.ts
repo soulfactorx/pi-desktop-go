@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -14,7 +14,7 @@ let server: ChildProcess | undefined;
 /** Starts cmd/devserver (built by `npm test`), with a daemon of its own. */
 async function start() {
   server = spawn(join(root, "e2e", ".bin", "devserver"), ["-port", String(port), "-dist", join(root, "frontend", "dist")], {
-    env: { ...process.env, PI_DESKTOP_GO_HOME: home, PI_CODING_AGENT_DIR: join(home, "agent"), PI_CODING_AGENT_SESSION_DIR: "", PI_DESKTOP_PI_CLI: join(root, "e2e", "fake-pi.mjs"), PI_DESKTOP_IDLE_SHUTDOWN_MS: "3000" },
+    env: { ...process.env, PATH: `${join(home, "bin")}:${process.env.PATH}`, PI_DESKTOP_GO_HOME: home, PI_CODING_AGENT_DIR: join(home, "agent"), PI_CODING_AGENT_SESSION_DIR: "", PI_DESKTOP_PI_CLI: join(root, "e2e", "fake-pi.mjs"), PI_DESKTOP_IDLE_SHUTDOWN_MS: "3000" },
     stdio: "inherit",
   });
   await expect.poll(() => fetch(`http://127.0.0.1:${port}/`).then((r) => r.status, () => 0)).toBe(200);
@@ -368,7 +368,7 @@ test("알림을 켜면 서버가 푸시로 보내고, 누르면 그 대화가 �
   await openFolder(page);
   await expect(log(page)).not.toContainText("메아리: 첫째");
   await worker.evaluate((session) => {
-    dispatchEvent(Object.assign(new Event("notificationclick"), { notification: { data: session, close() {} }, waitUntil: (p: Promise<unknown>) => void p.catch(() => {}) }));
+    dispatchEvent(Object.assign(new Event("notificationclick"), { notification: { data: { host: "local", session }, close() {} }, waitUntil: (p: Promise<unknown>) => void p.catch(() => {}) }));
   }, first);
   await expect(log(page)).toContainText("메아리: 첫째");
 });
@@ -387,6 +387,76 @@ test("새 버전을 누르면 바뀌고, 화면이 쓰던 글을 두고 새로 �
   await expect(page.locator("footer")).toContainText("앱 0.1.2");
   await expect(page.getByRole("button", { name: "업데이트" })).toHaveCount(0);
   await expect(page.getByLabel("메시지", { exact: true })).toHaveValue("쓰던 글");
+});
+
+test("SSH로 다른 컴퓨터의 Pi를 쓰고, 연결이 끊겨도 빠짐없이 이어진다", async ({ page }) => {
+  test.skip(process.platform === "win32");
+  // The other computer is another home on this one, and this its ssh.
+  const far = mkdtempSync(join(tmpdir(), "far-"));
+  mkdirSync(join(home, "bin"));
+  writeFileSync(
+    join(home, "bin", "ssh"),
+    `#!/bin/sh
+for last; do :; done
+[ -e ${far}/key ] || { echo "me@pc: Permission denied (publickey)." >&2; exit 255; }
+[ -e ${far}/down ] && { echo "ssh: connect to host pc port 22: Connection refused" >&2; exit 255; }
+unset PI_DESKTOP_GO_HOME
+HOME=${far} PI_CODING_AGENT_DIR=${far}/agent exec sh -c "$last"
+`,
+    { mode: 0o755 },
+  );
+  writeFileSync(join(home, "bin", "ssh-copy-id"), `#!/bin/sh\necho registered "$@"; touch ${far}/key\n`, { mode: 0o755 });
+
+  await openFolder(page);
+  await say(page, "여기 이야기");
+  await page.getByRole("button", { name: "컴퓨터 추가와 관리" }).click();
+  await page.getByLabel("접속할 곳").fill("-oProxyCommand=x");
+  await page.getByRole("button", { name: "추가하고 연결" }).click();
+  await expect(page.getByRole("dialog")).toContainText("user@192.168.0.10처럼");
+  await page.getByLabel("접속할 곳").fill("me@pc");
+  await page.getByLabel("이름 (선택)").fill("집 PC");
+  await page.getByRole("button", { name: "추가하고 연결" }).click();
+
+  // It has no key of this machine yet.
+  await expect(page.getByRole("alert")).toContainText("키로 로그인할 수 없습니다");
+  await page.getByRole("button", { name: "이 기기의 키 등록" }).click();
+  await expect(page.locator(".xterm-rows")).toContainText("registered me@pc");
+  await expect(nav(page)).toContainText("여기 이야기");
+  await page.getByLabel("컴퓨터", { exact: true }).selectOption("집 PC");
+  await expect(nav(page)).not.toContainText("여기 이야기");
+  await expect(async () => {
+    const again = page.getByRole("button", { name: "다시 연결" });
+    if (await again.isVisible()) await again.click({ timeout: 1000 });
+    await expect(page.getByText("폴더를 열면 대화가 시작됩니다")).toBeVisible({ timeout: 3000 });
+  }).toPass();
+
+  await page.getByRole("button", { name: "폴더 열기" }).click();
+  await page.getByLabel("폴더 경로").fill(far);
+  await page.getByRole("button", { name: "이 폴더 열기" }).click();
+  await say(page, "세기");
+  await expect(log(page)).toContainText("n2");
+  // The line breaks in the middle of an answer, which goes on over there.
+  writeFileSync(join(far, "down"), "");
+  spawnSync("pkill", ["-f", `${far}/.*pi-desktop-host connect`]);
+  await expect(page.getByRole("alert")).toContainText("닿지 못했습니다");
+  await page.waitForTimeout(1000);
+  rmSync(join(far, "down"));
+  await page.getByRole("button", { name: "다시 연결" }).click();
+  await expect(log(page)).toContainText(counted, { timeout: 15_000 });
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // The terminal is over there too.
+  await menu(page, "이 폴더에서 터미널");
+  await expect(page.locator(".xterm-rows")).toContainText(/[$#]/);
+  await page.keyboard.type("echo at-$HOME\n");
+  await expect(page.locator(".xterm-rows")).toContainText(`at-${far}`);
+  await page.getByRole("button", { name: "터미널 닫기" }).click();
+  await nav(page).getByRole("button", { name: "대화 닫기" }).click();
+  await page.getByRole("button", { name: "컴퓨터 추가와 관리" }).click();
+  await page.getByRole("button", { name: "집 PC 빼기" }).click();
+  await expect(nav(page)).toContainText("여기 이야기");
+  spawnSync("pkill", ["-f", `${far}/.*pi-desktop-host`]);
+  rmSync(far, { recursive: true, force: true, maxRetries: 5 });
 });
 
 test("휴대폰에서는 목록과 대화를 하나씩 보이고, 엔터는 줄을 바꾼다", async ({ browser }) => {

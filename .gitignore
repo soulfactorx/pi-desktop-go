@@ -1,5 +1,7 @@
 /build/bin/
 /internal/hostbin/bin/pi-desktop-host*
+/internal/hostbin/bin/others.json
+/build/hosts/
 /frontend/dist/*
 !/frontend/dist/.gitkeep
 /frontend/node_modules/

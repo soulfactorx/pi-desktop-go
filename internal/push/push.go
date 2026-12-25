@@ -29,6 +29,7 @@ type Subscription = webpush.Subscription
 type Message struct {
 	Title   string `json:"title"`
 	Text    string `json:"text"`
+	Host    string `json:"host"`
 	Session string `json:"session"`
 }
 
@@ -141,6 +142,7 @@ func (c *Center) Send(ctx context.Context, m Message) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	body = slices.Clip(body) // each send appends to it
 	errs := make([]error, len(k.Subscriptions))
 	var wait sync.WaitGroup
 	for i, s := range k.Subscriptions {

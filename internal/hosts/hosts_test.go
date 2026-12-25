@@ -135,7 +135,7 @@ func TestEveryFollowerHasEverything(t *testing.T) {
 	_ = os.WriteFile(cli, []byte(fakePi), 0o600)
 	t.Setenv("PI_DESKTOP_PI_CLI", cli)
 	exe, _ := os.Executable()
-	h := New(func() (*exec.Cmd, string, error) { return exec.Command(exe, "connect"), "", nil })
+	h := New(func(bool) (*exec.Cmd, string, error) { return exec.Command(exe, "connect"), "", nil })
 	defer h.Close()
 	ctx := t.Context()
 	defer func() { _ = h.Call(context.Background(), protocol.DaemonShutdown, nil, nil) }()
