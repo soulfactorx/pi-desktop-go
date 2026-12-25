@@ -83,6 +83,13 @@ async function prompt(text, images = []) {
       out({ type: "extension_ui_request", id: "q1", method: "select", title: "어느 쪽?", options: ["왼쪽", "오른쪽"] });
     });
     await say(`고른 것: ${reply.value ?? "없음"}`, 5);
+  } else if (text === "승인") {
+    const reply = await new Promise((resolve) => {
+      answers.set("q2", resolve);
+      const options = ["이번만 허용", "이 세션에서 계속 허용: npm test*", "항상 허용: npm test*", "거부"];
+      out({ type: "extension_ui_request", id: "q2", method: "select", title: "[승인 요청] bash · 실행 · 명령 실행\nnpm test", options });
+    });
+    await say(`답: ${reply.value}, ${process.env.PI_DESKTOP_AGENT_HOME ? "agent" : "pi"}`, 5);
   } else if (text === "죽어") {
     process.stderr.write("fake-pi: 일부러 끝냄\n");
     process.exit(7);

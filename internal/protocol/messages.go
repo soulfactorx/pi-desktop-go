@@ -22,6 +22,9 @@ const (
 	ResourceRemove     = "resources.remove"
 	BundleReadMethod   = "bundle.read"
 	BundleWriteMethod  = "bundle.write"
+	AgentCallMethod    = "agent.call"
+	AgentTasksMethod   = "agent.tasks"
+	AgentImportMethod  = "agent.import"
 	SessionOpen        = "session.open"
 	SessionList        = "session.list"
 	SessionAttach      = "session.attach"
@@ -122,6 +125,7 @@ type OpenParams struct {
 	PiArgs      []string          `json:"piArgs,omitempty"`
 	Env         map[string]string `json:"env,omitempty"`
 	Trust       string            `json:"trust,omitempty"` // yes, no, or Pi's own rule
+	Space       string            `json:"space,omitempty"` // agent; empty: Pi as it is
 	CreateCwd   bool              `json:"createCwd,omitempty"`
 }
 
@@ -137,6 +141,7 @@ type SessionSummary struct {
 	PendingUI   int    `json:"pendingUi"`
 	Busy        bool   `json:"busy"`
 	Title       string `json:"title,omitempty"`
+	Space       string `json:"space,omitempty"`
 }
 
 type OpenResult struct {
@@ -247,6 +252,7 @@ type HistoryParams struct {
 	Cwd        string `json:"cwd,omitempty"`
 	SessionDir string `json:"sessionDir,omitempty"`
 	Limit      int    `json:"limit,omitempty"`
+	Space      string `json:"space,omitempty"`
 }
 
 // StoredSession is a conversation in a file of Pi's.
@@ -345,6 +351,37 @@ type ModelProbe struct {
 // PiLatest is the newest Pi there is.
 type PiLatest struct {
 	Version string `json:"version"`
+}
+
+// AgentImport asks for the agent's data of Pi Desktop from before this app.
+type AgentImport struct {
+	Look bool `json:"look"` // only count what there is
+}
+
+// AgentImported is how much was missing here and copied.
+type AgentImported struct {
+	Path          string `json:"path"`
+	Exists        bool   `json:"exists"`
+	Conversations int    `json:"conversations"`
+	Knowledge     int    `json:"knowledge"`
+	Skills        int    `json:"skills"`
+	Schedules     int    `json:"schedules"`
+	Rules         int    `json:"rules"`
+	Servers       int    `json:"servers"`
+}
+
+// AgentTask is work that the agent ended by itself, or that another agent
+// asks for.
+type AgentTask struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Status string `json:"status"` // done, failed, waiting (to be allowed)
+}
+
+// AgentCall is a function of agentkit's app-api.ts and its arguments.
+type AgentCall struct {
+	Name string          `json:"name"`
+	Args json.RawMessage `json:"args,omitempty"`
 }
 
 // LoginStart signs in to a provider: Type is oauth (an account) or api_key.

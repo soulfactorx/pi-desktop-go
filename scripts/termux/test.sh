@@ -7,8 +7,13 @@ dir=$1
 if [ -n "${TERMUX_TEST_INSTALL-1}" ]; then
 	# The main mirror: pkg would pick any, one that is just being filled too.
 	ln -sfn "$PREFIX/etc/termux/mirrors/default" "$PREFIX/etc/termux/chosen_mirrors"
-	yes | pkg upgrade -y >/dev/null 2>&1 || true
-	pkg install -y curl >/dev/null
+	# While the mirror itself is being filled its lists don't fit together.
+	i=0
+	until yes | pkg upgrade -y >/dev/null 2>&1 && pkg install -y curl >/dev/null; do
+		i=$((i + 1))
+		[ $i -lt 8 ] || exit 1
+		sleep 30
+	done
 fi
 mkdir -p "$HOME/app" "$HOME/.pi/agent"
 cp "$dir/pi-desktop-server" "$HOME/app/"
@@ -84,13 +89,37 @@ send() { call Send "[\"local\",\"$id\",$1]"; }
 
 must "usage is told" "$(send '{"type":"get_session_stats"}')" '"contextUsage"'
 send '{"type":"set_session_name","name":"이름"}' >/dev/null
-must "the history has it" "$(call History '["local"]')" '"name":"이름"'
+must "the history has it" "$(call History '["local",""]')" '"name":"이름"'
 entry=$(send '{"type":"get_fork_messages"}' | sed 's/.*"entryId":"\([^"]*\)".*/\1/')
 must "to another place in the tree" "$(send "{\"type\":\"prompt\",\"message\":\"/desktop:tree {\\\"target\\\":\\\"$entry\\\"}\"}")" '"handled"'
 case "$(send '{"type":"get_messages"}')" in *답합니다*) echo "FAILED: still in the old place"; exit 1 ;; esac
 echo '{"providers":{"mock":{"baseUrl":"http://127.0.0.1:18080/v1","api":"openai-completions","apiKey":"x","models":[{"id":"m"},{"id":"added"}]}}}' >"$HOME/.pi/agent/models.json"
 send '{"type":"prompt","message":"/desktop:models"}' >/dev/null
 must "models are read again" "$(send '{"type":"get_available_models"}')" '"id":"added"'
+
+# The agent: it asks before it runs a command, and keeps what it knows. Then
+# its scheduler does what is planned, which is no conversation.
+opened=$(call OpenSession "[\"local\",{\"cwd\":\"$HOME\",\"space\":\"agent\"}]")
+must "an agent's conversation opens" "$opened" '"space":"agent"'
+agent=$(echo "$opened" | sed 's/.*"sessionId":"\([^"]*\)".*/\1/')
+call Send "[\"local\",\"$agent\",{\"type\":\"prompt\",\"message\":\"실행해: touch $HOME/made\"}]" >/dev/null
+asked=$(timeout 25 curl -sN -b "$HOME/app/jar" "$at/api/stream?host=local&session=$agent" | timeout 20 sed '/extension_ui_request.*승인 요청/q' | grep '승인 요청')
+must "it asks before it runs a command" "$asked" 'touch'
+[ ! -e "$HOME/made" ] || { echo "FAILED: it ran unasked"; exit 1; }
+question=$(printf %s "$asked" | sed -n 's/.*"id":"\([^"]*\)","method":"select".*/\1/p')
+call Answer "[\"local\",\"$agent\",{\"id\":\"$question\",\"value\":\"이번만 허용\"}]" >/dev/null
+i=0
+until [ -e "$HOME/made" ] || [ $i -gt 40 ]; do i=$((i + 1)); sleep 0.5; done
+must "and does once it may" "$(ls "$HOME")" made
+call CloseSession "[\"local\",\"$agent\"]" >/dev/null
+agent() { call AgentCall "[\"local\",{\"name\":\"$1\",\"args\":$2}]"; }
+agent kbSave '[null,{"type":"user","title":"아는 것","content":"본문"}]' >/dev/null
+must "it knows what it was told" "$(agent kbList '[]')" '"title":"아는 것"'
+due=$(node -p 'new Date(Date.now() + 1000).toISOString()')
+echo "{\"schedules\":[{\"id\":\"s\",\"title\":\"정리\",\"instruction\":\"정리해\",\"cwd\":\"$HOME\",\"kind\":\"once\",\"at\":\"$due\",\"nextRun\":\"$due\",\"enabled\":true,\"createdAt\":\"$due\"}]}" >"$HOME/.pi-desktop-go/agent/data/schedules.json"
+i=0
+until grep -q '"status": "done"' "$HOME"/.pi-desktop-go/agent/data/tasks/*.json 2>/dev/null || [ $i -gt 90 ]; do i=$((i + 1)); sleep 1; done
+must "what is planned is done" "$(agent listTasks '[]')" '"status":"done".*답합니다'
 
 read_all() { # what a terminal printed, once it has $2 in it
 	i=0

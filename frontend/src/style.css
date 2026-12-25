@@ -57,6 +57,11 @@ input, textarea { font: inherit; color: inherit; background: var(--bg); border: 
 .sidebar footer { color: var(--soft); font-size: 12px; padding-left: 6px; }
 .hosts { display: flex; gap: 4px; }
 .hosts select { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; }
+.spaces { display: flex; background: var(--raised); border-radius: 8px; padding: 2px; }
+.spaces button { flex: 1; border: 0; background: none; color: var(--soft); }
+.spaces button[aria-checked="true"] { background: var(--bg); color: var(--text); font-weight: 600; }
+.question pre { margin: 6px 0; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; max-height: 30vh; overflow: auto; }
+.question button small { display: block; opacity: 0.75; overflow-wrap: anywhere; }
 .known { display: flex; align-items: center; gap: 4px; }
 .known > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pair { display: flex; gap: 10px; }
@@ -234,6 +239,13 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .page dd { margin: 0; overflow-wrap: anywhere; }
 .page h3 { font-size: 12px; color: var(--soft); margin: 6px 0 2px; }
 .provider { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.provider.row { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; }
+.provider > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.page table { border-collapse: collapse; width: 100%; }
+.page th, .page td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+.page th:first-child, .page td:first-child { text-align: left; overflow-wrap: anywhere; }
+.page th { font-size: 12px; color: var(--soft); }
+.page pre { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; }
 .provider small { display: block; color: var(--soft); }
 .provider small.good { color: var(--good); }
 .provider .buttons { justify-content: flex-end; }

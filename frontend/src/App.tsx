@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as bridge from "./bridge";
-import type { HostEntry, PiStatus, SessionSummary, StoredSession, Terminal } from "./bridge";
+import type { HostEntry, PiStatus, SessionSummary, Space, StoredSession, Terminal } from "./bridge";
 import { Access } from "./Access";
+import { AgentPanel } from "./agent/AgentPanel";
 import { Chat } from "./chat/Chat";
 import { Modal } from "./dialogs";
 import { PiPanel, type Tab } from "./PiPanel";
@@ -19,6 +20,7 @@ const LOCAL: HostEntry = { id: "local", name: "이 기기" };
 /** Remembered for this window alone: each may show another conversation. */
 const SELECTED = "pi-desktop.session";
 const CHOSEN_HOST = "pi-desktop.host";
+const CHOSEN_SPACE = "pi-desktop.space";
 /** The version this page came from */
 let loaded: string | undefined;
 
@@ -32,16 +34,19 @@ const isReady = (s: PiStatus) => !!s.pi && s.node.ok;
 /** The machine whose conversations are shown, and what is to be done once it is. */
 interface Place {
   host: string;
+  /** Undefined: the one that is shown */
+  space?: Space;
   /** Typed into a new shell there */
   command?: string;
 }
 
 export function App() {
-  const [place, setPlace] = useState<Place>(() => ({ host: sessionStorage.getItem(CHOSEN_HOST) ?? "local" }));
+  const [place, setPlace] = useState<Place>(() => ({ host: sessionStorage.getItem(CHOSEN_HOST) ?? "local", space: (sessionStorage.getItem(CHOSEN_SPACE) ?? "") as Space }));
   const [hosts, setHosts] = useState<HostEntry[]>([LOCAL]);
   const go = useCallback((to: Place) => {
     sessionStorage.setItem(CHOSEN_HOST, to.host);
-    setPlace(to);
+    if (to.space !== undefined) sessionStorage.setItem(CHOSEN_SPACE, to.space);
+    setPlace((now) => ({ space: now.space, ...to }));
   }, []);
   const readHosts = useCallback(async () => {
     const now = await bridge.hosts();
@@ -50,23 +55,26 @@ export function App() {
     if (!now.some((h) => h.id === (sessionStorage.getItem(CHOSEN_HOST) ?? "local"))) go({ host: "local" });
   }, [go]);
   useEffect(() => void readHosts().catch(() => {}), [readHosts]);
-  return <Workspace key={place.host} host={place.host} command={place.command} hosts={hosts} onGo={go} onHostsChanged={readHosts} />;
+  return <Workspace key={`${place.host} ${place.space}`} host={place.host} space={place.space ?? ""} command={place.command} hosts={hosts} onGo={go} onHostsChanged={readHosts} />;
 }
 
 /** One machine's conversations and terminals. */
-function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; onGo: (to: Place) => void; onHostsChanged: () => Promise<void> }) {
-  const { host, onGo } = props;
+function Workspace(props: { host: string; space: Space; command?: string; hosts: HostEntry[]; onGo: (to: Place) => void; onHostsChanged: () => Promise<void> }) {
+  const { host, space, onGo } = props;
   const { viewer, afar } = bridge.signIn;
   const here = props.hosts.find((h) => h.id === host);
-  const [list, setList] = useState<SessionSummary[]>();
+  /** The conversations of both workspaces */
+  const [everything, setList] = useState<SessionSummary[]>();
+  const list = useMemo(() => everything?.filter((s) => (s.space ?? "") === space), [everything, space]);
   const [history, setHistory] = useState<StoredSession[]>([]);
-  const [selected, setSelected] = useState(() => sessionStorage.getItem(`${SELECTED}.${host}`) ?? "");
+  const [selected, setSelected] = useState(() => sessionStorage.getItem(`${SELECTED}.${host}${space}`) ?? "");
   const [status, setStatus] = useState<PiStatus>();
   const [outdated, setOutdated] = useState(false);
   const [problem, setProblem] = useState("");
   /** Why this machine can't be reached now */
   const [away, setAway] = useState("");
   const [managing, setManaging] = useState(false);
+  const [agent, setAgent] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [picking, setPicking] = useState(false);
   const [opening, setOpening] = useState("");
@@ -121,13 +129,13 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
   const files = list?.map((s) => `${s.sessionFile} ${s.title} ${s.busy}`).join("\n");
   useEffect(() => {
     const load = () => {
-      if (!document.hidden) bridge.history(host).then(setHistory, () => {}); // an older daemon has none
+      if (!document.hidden) bridge.history(host, space).then(setHistory, () => {}); // an older daemon has none
     };
     if (files === undefined || viewer) return;
     load();
     document.addEventListener("visibilitychange", load);
     return () => document.removeEventListener("visibilitychange", load);
-  }, [files, host, viewer]);
+  }, [files, host, space, viewer]);
 
   // This page came from the version that ran then. Once another runs, it
   // loads again; what was being written is kept (Composer).
@@ -173,9 +181,9 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
   useEffect(checkHost, [checkHost]);
 
   const select = useCallback((id: string) => {
-    sessionStorage.setItem(`${SELECTED}.${host}`, id);
+    sessionStorage.setItem(`${SELECTED}.${host}${space}`, id);
     setSelected(id);
-  }, [host]);
+  }, [host, space]);
 
   const [notices, setNotices] = useState<notify.State>("none");
   const [tested, setTested] = useState("");
@@ -184,10 +192,10 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
     () =>
       notify.onChosen((there, session) => {
         if (there === host) return select(session);
-        sessionStorage.setItem(`${SELECTED}.${there}`, session);
+        sessionStorage.setItem(`${SELECTED}.${there}${space}`, session);
         onGo({ host: there });
       }),
-    [select, host, onGo],
+    [select, host, space, onGo],
   );
   const allowNotices = () =>
     attempt(async () => {
@@ -217,7 +225,7 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
     try {
       const trust = await trustFor(cwd);
       if (!trust) return;
-      const session = await bridge.openSession(host, { cwd, sessionFile, ...trust });
+      const session = await bridge.openSession(host, { cwd, sessionFile, space, ...trust });
       select(session.sessionId);
       await refresh();
     } catch (e) {
@@ -233,11 +241,11 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
     await bridge.closeSession(host, session).catch(() => {});
     setList((all) => all?.filter((s) => s.sessionId !== session));
     // A conversation that nothing was said in has no file yet.
-    const saved = sessionFile && (await bridge.history(host)).some((s) => s.path === sessionFile);
+    const saved = sessionFile && (await bridge.history(host, space)).some((s) => s.path === sessionFile);
     setOpening(folderName(cwd));
     try {
       const trust = await trustFor(cwd);
-      const opened = await bridge.openSession(host, { cwd, sessionFile: saved ? sessionFile : undefined, ...trust });
+      const opened = await bridge.openSession(host, { cwd, sessionFile: saved ? sessionFile : undefined, space, ...trust });
       select(opened.sessionId);
       await refresh();
     } finally {
@@ -348,6 +356,14 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
       }
     });
 
+  // One that a notice led to can be of the other workspace.
+  const its = everything?.find((s) => s.sessionId === selected);
+  useEffect(() => {
+    if (!its || (its.space ?? "") === space) return;
+    sessionStorage.setItem(`${SELECTED}.${host}${space}`, "");
+    sessionStorage.setItem(`${SELECTED}.${host}${its.space ?? ""}`, its.sessionId);
+    onGo({ host, space: its.space ?? "" });
+  }, [its, space, host, onGo]);
   const current = list?.find((s) => s.sessionId === selected);
   const openFiles = new Set(list?.map((s) => s.sessionFile));
   const piProblem = status && !isReady(status) && (status.piError || status.node.error || "Pi를 쓸 수 없습니다");
@@ -382,6 +398,13 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
             </button>
           )}
         </div>
+        <div className="spaces" role="radiogroup" aria-label="작업 공간">
+          {(["", "agent"] as Space[]).map((s) => (
+            <button key={s} role="radio" aria-checked={s === space} onClick={() => onGo({ host, space: s })}>
+              {s ? "Agent" : "Pi"}
+            </button>
+          ))}
+        </div>
         {viewer ? (
           <p className="hint">보기 전용으로 들어왔습니다. 열린 대화를 볼 수 있습니다.</p>
         ) : (
@@ -405,7 +428,7 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
             </div>
           ))}
           {!list && !away && <p className="hint">{host === "local" ? "불러오는 중…" : "연결하는 중… 처음에는 필요한 프로그램을 보내느라 조금 걸립니다."}</p>}
-          {list?.length === 0 && !viewer && <p className="hint">폴더를 열면 대화가 시작됩니다.</p>}
+          {list?.length === 0 && !viewer && <p className="hint">{space ? "Agent는 파일을 바꾸거나 명령을 실행하기 전에 묻고, 알게 된 것을 기억합니다. " : ""}폴더를 열면 대화가 시작됩니다.</p>}
           <History list={history.filter((s) => !openFiles.has(s.path))} disabled={!!opening} onOpen={(s) => void open(s.cwd, s.path)} />
         </nav>
         {notices !== "none" && (
@@ -416,6 +439,11 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
         {!viewer && status && (
           <button className="ghost" title="Pi 업데이트와 로그인" onClick={() => setPi("pi")}>
             Pi 관리
+          </button>
+        )}
+        {!viewer && space === "agent" && status && isReady(status) && (
+          <button className="ghost" title="예약, 지식, 스킬, 승인" onClick={() => setAgent(true)}>
+            Agent 관리
           </button>
         )}
         {afar ? (
@@ -463,7 +491,7 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
         )}
         {version?.ready && !viewer && (
           <div className="banner">
-            <span>새 버전({version.ready})을 받았습니다. 대화는 끊기지 않습니다. 누르지 않아도, 5분 넘게 화면을 보지 않고 하던 작업이 없으면 스스로 바뀝니다.</span>
+            <span>새 버전({version.ready})을 받았습니다. 대화는 끊기지 않습니다.{!bridge.isDesktop && " 누르지 않아도, 5분 넘게 화면을 보지 않고 하던 작업이 없으면 스스로 바뀝니다."}</span>
             <button onClick={() => void update()} disabled={updating}>
               {updating ? "업데이트 중…" : "업데이트"}
             </button>
@@ -540,6 +568,7 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
           onClose={() => setPi(undefined)}
         />
       )}
+      {agent && <AgentPanel host={host} onClose={() => setAgent(false)} />}
       {sharing && <Access onClose={() => setSharing(false)} />}
       {closing && (
         <Modal label="작업 중인 대화를 닫을까요?" onClose={() => setClosing(undefined)}>

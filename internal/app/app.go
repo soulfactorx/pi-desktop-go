@@ -168,6 +168,18 @@ func (a *App) WriteBundle(host string, b protocol.Bundle) error {
 	return err
 }
 
+// AgentCall reads and changes what the agent keeps: its knowledge, rules,
+// schedules and tasks (agentkit/kit/src/app-api.ts).
+func (a *App) AgentCall(host string, p protocol.AgentCall) (json.RawMessage, error) {
+	return ask[json.RawMessage](a, host, protocol.AgentCallMethod, p, 2*time.Minute)
+}
+
+// AgentImport copies the agent's data of Pi Desktop from before this app, or
+// with look only counts what there is.
+func (a *App) AgentImport(host string, look bool) (protocol.AgentImported, error) {
+	return ask[protocol.AgentImported](a, host, protocol.AgentImportMethod, protocol.AgentImport{Look: look}, 5*time.Minute)
+}
+
 // StartLogin begins signing in to a provider: with an account (oauth) or a
 // key (api_key). What it asks and tells comes with ReadLogin.
 func (a *App) StartLogin(host, provider, kind string) (protocol.LoginRef, error) {
@@ -202,11 +214,19 @@ type OpenRequest struct {
 	Cwd         string `json:"cwd"`
 	SessionFile string `json:"sessionFile"`
 	Trust       string `json:"trust"` // yes, no, or "" for Pi's own rule
+	Space       string `json:"space"` // agent, or "" for Pi as it is
 }
 
 func (a *App) OpenSession(host string, r OpenRequest) (protocol.SessionSummary, error) {
 	v, err := ask[protocol.OpenResult](a, host, protocol.SessionOpen,
-		protocol.OpenParams{Cwd: r.Cwd, SessionFile: r.SessionFile, Trust: r.Trust}, 0)
+		protocol.OpenParams{Cwd: r.Cwd, SessionFile: r.SessionFile, Trust: r.Trust, Space: r.Space}, 0)
+	if err == nil && v.Session.Space != r.Space {
+		// A daemon from before the agent opened a Pi that asks for nothing.
+		if err := a.CloseSession(host, v.Session.SessionID); err != nil {
+			return protocol.SessionSummary{}, err
+		}
+		return protocol.SessionSummary{}, errors.New("Agent를 쓰려면 앱을 업데이트하기 전부터 돌던 데몬을 먼저 다시 시작하세요")
+	}
 	return v.Session, err
 }
 
@@ -243,8 +263,8 @@ func (a *App) ListDir(host, path string) (protocol.ListDirResult, error) {
 }
 
 // History lists the conversations Pi has saved, the latest first.
-func (a *App) History(host string) ([]protocol.StoredSession, error) {
-	return ask[[]protocol.StoredSession](a, host, protocol.SessionHistory, protocol.HistoryParams{Limit: 500}, time.Minute)
+func (a *App) History(host, space string) ([]protocol.StoredSession, error) {
+	return ask[[]protocol.StoredSession](a, host, protocol.SessionHistory, protocol.HistoryParams{Limit: 500, Space: space}, time.Minute)
 }
 
 // SearchFiles finds files under a folder, for @ in the composer.

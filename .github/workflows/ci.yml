@@ -31,8 +31,12 @@ jobs:
       - name: Webview libraries
         if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -qy libgtk-4-dev libwebkitgtk-6.0-dev
+      # From main it is what the release of the same number is.
       - name: Build
-        run: go run ./cmd/build
+        shell: bash
+        run: go run ./cmd/build -version "$VERSION"
+        env:
+          VERSION: ${{ github.ref == 'refs/heads/main' && format('0.1.{0}', github.run_number) || '' }}
       - name: Vet and test
         run: go vet ./... && go test ./...
       - name: A Linux inside Windows
@@ -97,6 +101,36 @@ jobs:
           go run ./cmd/build -host
           scripts/conformance/run.sh .pi-desktop internal/hostbin/bin/pi-desktop-host
 
+  # The window for Linux: built here, tried on a screen that nobody sees,
+  # from the menu entry to an update, as it is released.
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: sudo apt-get update -q && sudo apt-get install -qy libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus-x11
+      - run: |
+          go run ./cmd/build -version 0.0.1
+          mkdir -p t && mv build/bin/pi-desktop t/older
+          go run ./cmd/build -no-ui -version "$VERSION"
+          scripts/pack.sh "$VERSION" linux-amd64 t/release pi-desktop
+          scripts/linux-test.sh "$VERSION" t
+        env:
+          VERSION: 0.1.${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: t/release
+          retention-days: 7
+
   # The web server in Termux's own container, with its Node and the real Pi:
   # an Android phone but for the phone's kernel rules.
   termux:
@@ -140,7 +174,7 @@ jobs:
   # there fetch and start by themselves (internal/update).
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, termux]
+    needs: [check, termux, linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -148,10 +182,13 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: release
-          path: release
+          pattern: release*
+          path: built
       - name: Release
         run: |
+          # The app knows the daemons by their digests: both builds made the same.
+          for f in built/release/pi-desktop-host-*; do cmp "$f" "built/release-linux/$(basename "$f")"; done
+          mkdir release && cp built/release/* built/release-linux/* release/
           if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
             echo "main has moved on: its own run releases it"
             exit 0

@@ -24,6 +24,13 @@ var helper []byte
 // helperCommand runs pi-helper.mjs, which loads the installed Pi: what it
 // says is always what this very Pi does.
 func helperCommand(ctx context.Context, args ...string) (*exec.Cmd, error) {
+	return withPi(ctx, "pi-helper.mjs", helper, func(pi *protocol.PiLocation) ([]string, error) {
+		return append([]string{pi.PackageDir}, args...), nil
+	})
+}
+
+// withPi runs a program of ours with Pi's Node and what Pi is run with.
+func withPi(ctx context.Context, name string, program []byte, args func(*protocol.PiLocation) ([]string, error)) (*exec.Cmd, error) {
 	pi, err := locatePi("")
 	if err != nil {
 		return nil, err
@@ -32,11 +39,15 @@ func helperCommand(ctx context.Context, args ...string) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	file, err := ownFile("pi-helper.mjs", helper)
+	file, err := ownFile(name, program)
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, node.path, append(append(caArgs(node.version), file, pi.PackageDir), args...)...)
+	more, err := args(pi)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, node.path, append(append(caArgs(node.version), file), more...)...)
 	cmd.Env, cmd.Dir = piEnv(pi, node, nil), userHome()
 	hideWindow(cmd)
 	cmd.WaitDelay = time.Second
@@ -74,6 +85,11 @@ func askHelper(args ...string) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
+	return answerOf(cmd)
+}
+
+// answerOf runs a program to its end and gives what it answered.
+func answerOf(cmd *exec.Cmd) (json.RawMessage, error) {
 	var wrong bytes.Buffer
 	cmd.Stderr = &wrong
 	b, err := cmd.Output()

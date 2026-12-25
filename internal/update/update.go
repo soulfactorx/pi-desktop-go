@@ -30,7 +30,10 @@ import (
 var Version = "dev"
 
 const (
-	name    = "pi-desktop-server"
+	// Server and Window are the programs that can update themselves.
+	Server = "pi-desktop-server"
+	Window = "pi-desktop"
+
 	from    = "https://github.com/soulfactorx/pi-desktop-go/releases"
 	fromEnv = "PI_DESKTOP_GO_RELEASES" // another place, for tests
 
@@ -50,6 +53,7 @@ type Manifest struct {
 
 // Updater fetches newer releases and starts them.
 type Updater struct {
+	name   string
 	base   string
 	exe    string
 	client *http.Client
@@ -67,17 +71,19 @@ func Releases() string {
 	return from
 }
 
-// New returns nil for a program that is no release, or that can't tell where
-// it is: Termux from Google Play starts programs through Android's linker.
-func New() *Updater {
+// New returns the updater of the program called name, or nil for one that is
+// no release, or that can't tell where it is: Termux from Google Play starts
+// programs through Android's linker. Windows can't put one program in
+// another's place, and for macOS there are no releases.
+func New(name string) *Updater {
 	exe, err := os.Executable()
 	if err == nil {
 		exe, err = filepath.EvalSymlinks(exe)
 	}
-	if err != nil || Version == "dev" || !strings.HasPrefix(filepath.Base(exe), name) {
+	if err != nil || Version == "dev" || runtime.GOOS == "windows" || runtime.GOOS == "darwin" || !strings.HasPrefix(filepath.Base(exe), name) {
 		return nil
 	}
-	return &Updater{base: Releases(), exe: exe, client: outbound.Client(15 * time.Minute), start: replace}
+	return &Updater{name: name, base: Releases(), exe: exe, client: outbound.Client(15 * time.Minute), start: replace}
 }
 
 // replace runs exe in this process's place, in the same terminal.
@@ -130,7 +136,7 @@ func (u *Updater) file() string { return u.exe + ".new" }
 // Check fetches the newest release if it is newer than this program, and
 // has it try itself out.
 func (u *Updater) Check(ctx context.Context) error {
-	asset := fmt.Sprintf("%s-%s-%s", name, runtime.GOOS, runtime.GOARCH)
+	asset := fmt.Sprintf("%s-%s-%s", u.name, runtime.GOOS, runtime.GOARCH)
 	r, err := u.get(ctx, "/latest/download/"+asset+".json")
 	if err != nil {
 		return err

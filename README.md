@@ -2,7 +2,7 @@
 
 [Pi 코딩 에이전트](https://pi.dev)의 데스크톱 앱입니다. [pi-desktop](https://github.com/soulfactorx/pi-desktop)(Electron)을 Go, [Wails v3](https://v3.wails.io), React로 다시 만드는 중입니다.
 
-지금은 **M3(Pi 관리)** 단계입니다. Pi 설치와 업데이트, 구독 계정이나 API 키 로그인, 모델과 설정, 확장과 스킬, 패키지 설치를 화면에서 하고, 다른 컴퓨터로 복사합니다. 창이나 앱을 닫아도 진행 중인 답이 이어지고, 지난 대화 다시 열기, 대화의 갈래, 모델 고르기, 이미지 첨부, 터미널을 쓸 수 있습니다. 다음 단계는 [docs/DESIGN.md](docs/DESIGN.md)에 있습니다.
+지금은 **M4(Agent)** 단계입니다. 목록 위에서 **Agent**를 고르면 파일을 바꾸거나 명령을 실행하기 전에 묻고, 알게 된 것을 기억하고, 정해 둔 때에 일하는 Pi와 대화합니다. Pi 설치와 업데이트, 구독 계정이나 API 키 로그인, 모델과 설정, 확장과 스킬, 패키지 설치를 화면에서 하고, 다른 컴퓨터로 복사합니다. 창이나 앱을 닫아도 진행 중인 답이 이어지고, 지난 대화 다시 열기, 대화의 갈래, 모델 고르기, 이미지 첨부, 터미널을 쓸 수 있습니다. 다음 단계는 [docs/DESIGN.md](docs/DESIGN.md)에 있습니다.
 
 ## 필요한 것
 
@@ -19,6 +19,17 @@
 go run ./cmd/build                          # build/bin/pi-desktop
 go run ./cmd/build -os windows -arch amd64  # Windows용은 어디서나 빌드됩니다
 ```
+
+### Linux
+
+Ubuntu 24.04, Fedora 40, Arch(CachyOS)처럼 GTK 4.14 이상과 WebKitGTK 6.0이 있는 x86-64 리눅스에서 씁니다. Arch 계열은 `sudo pacman -S --needed gtk4 webkitgtk-6.0`, Ubuntu는 `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`로 갖춥니다.
+
+```sh
+curl -fL https://github.com/soulfactorx/pi-desktop-go/releases/latest/download/pi-desktop-linux-amd64.gz | gunzip > pi-desktop
+chmod +x pi-desktop && ./pi-desktop -install
+```
+
+`~/.local/bin/pi-desktop`에 두고 메뉴에 넣습니다. 새 릴리스가 나오면 화면에 **업데이트**가 나오고, 누르면 바뀝니다.
 
 ### Android (Termux)
 
@@ -73,14 +84,22 @@ scripts/conformance/run.sh <pi-desktop 폴더> internal/hostbin/bin/pi-desktop-h
 
 마지막 것은 pi-desktop의 데몬 테스트를 이 데몬에 그대로 돌립니다. 실제 Pi도 함께 시험합니다.
 
+## Agent
+
+Agent 작업 공간의 대화, 지식, 스킬, MCP 서버, 예약은 Pi의 것과 따로 있고, 로그인과 모델은 함께 씁니다. **Agent 관리**에서 봅니다.
+
+- 쓰기, 명령 실행, 웹 요청은 먼저 묻습니다. "항상 허용"한 것은 **승인**에서 지울 수 있습니다.
+- 예약은 대화에서 "매일 9시에 …해 줘"처럼 부탁합니다. 앱을 닫아도 돌고, 끝나면 알림이 옵니다. 물어볼 사람이 없으므로 읽고 정리하는 일만 합니다. 기기를 다시 켰으면 앱도 한 번 켜야 합니다.
+- **가져오기**는 예전 pi-desktop의 Agent 데이터(`~/.pi-desktop-agent`)를 복사해 옵니다. 원래 것은 그대로 남고, 예약은 꺼진 채로 옵니다.
+
 ## 릴리스
 
 `main`에 들어간 것은 CI의 화면 시험과 Termux 시험을 통과하면 저절로 `0.1.<실행 번호>`로 릴리스됩니다. 켜져 있는 서버들이 이것을 받아 갑니다. 데몬 프로그램은 코드가 바뀔 때만 달라집니다. 달라지면 사용자가 켜 둔 대화를 다시 시작해야 합니다.
 
 ## 데이터
 
-`~/.pi-desktop-go/pi`에 둡니다(`PI_DESKTOP_GO_HOME`으로 바꿀 수 있음). Pi의 설정과 대화 파일은 `~/.pi/agent`에 그대로 있어 Pi CLI, pi-desktop과 함께 씁니다. 문제가 생기면 `run/agentd.log`를 보세요.
+`~/.pi-desktop-go/pi`에 둡니다(`PI_DESKTOP_GO_HOME`으로 바꿀 수 있음). Agent의 것은 옆의 `~/.pi-desktop-go/agent`에 있습니다. Pi의 설정과 대화 파일은 `~/.pi/agent`에 그대로 있어 Pi CLI, pi-desktop과 함께 씁니다. 문제가 생기면 `run/agentd.log`를 보세요.
 
 ## 라이선스
 
-MIT. 채팅 상태 코드와 아이콘은 pi-desktop(MIT)에서 가져왔습니다.
+MIT. 채팅 상태 코드, 아이콘, Agent 확장(`agentkit`)은 pi-desktop(MIT)에서 가져왔습니다.

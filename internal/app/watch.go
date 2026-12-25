@@ -27,6 +27,7 @@ const watchEvery = 2 * time.Second
 // user is there is not told of.
 func Watch(ctx context.Context, a *App, looking func() bool, show func(Notice)) {
 	before := map[string]map[string]protocol.SessionSummary{}
+	tasks := map[string][]protocol.AgentTask{}
 	for {
 		select {
 		case <-ctx.Done():
@@ -52,6 +53,11 @@ func Watch(ctx context.Context, a *App, looking func() bool, show func(Notice)) 
 			}
 			notices, now := compare(before[host], list)
 			before[host] = now
+			// A daemon from before the agent knows of no tasks.
+			if done, err := ask[[]protocol.AgentTask](a, host, protocol.AgentTasksMethod, nil, quick); err == nil {
+				notices = append(notices, newTasks(tasks[host], done)...)
+				tasks[host] = done
+			}
 			if len(notices) > 0 && !looking() {
 				for _, n := range notices {
 					n.Host = host
@@ -89,6 +95,19 @@ func compare(before map[string]protocol.SessionSummary, list []protocol.SessionS
 		notices = append(notices, n)
 	}
 	return notices, now
+}
+
+// newTasks finds the agent's tasks to tell of. before is nil at the first look.
+func newTasks(before, list []protocol.AgentTask) []Notice {
+	var notices []Notice
+	for _, t := range list {
+		if before == nil || slices.Contains(before, t) {
+			continue
+		}
+		text := map[string]string{"done": "예약한 일을 마쳤습니다", "failed": "예약한 일을 하지 못했습니다", "waiting": "다른 에이전트가 맡긴 일입니다. 승인을 기다립니다"}[t.Status]
+		notices = append(notices, Notice{Title: t.Title, Text: text})
+	}
+	return notices
 }
 
 // Looking tells whether a page in a browser shows itself now: hidden ones

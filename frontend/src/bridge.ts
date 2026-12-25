@@ -70,6 +70,9 @@ export const setAccess = (on: boolean) => call<void>("SetAccess", on);
 export const newPassword = (viewer: boolean) => call<string>("NewPassword", viewer);
 export const removeViewer = () => call<void>("RemoveViewer");
 
+/** "" is Pi as it is; agent, Pi with what makes it an agent (agentkit) */
+export type Space = "" | "agent";
+
 export interface SessionSummary {
   sessionId: string;
   cwd: string;
@@ -81,6 +84,7 @@ export interface SessionSummary {
   pendingUi: number;
   busy: boolean;
   title?: string;
+  space?: Space;
 }
 
 export interface PiStatus {
@@ -318,7 +322,7 @@ export const readLogin = (host: string, id: string, after: number) =>
 export const answerLogin = (host: string, id: string, question: number, value: string) => call<void>("AnswerLogin", host, id, question, value);
 export const cancelLogin = (host: string, id: string) => call<void>("CancelLogin", host, id);
 export const sessions = (host: string) => call<SessionSummary[]>("Sessions", host);
-export const openSession = (host: string, request: { cwd: string; sessionFile?: string; trust?: string }) =>
+export const openSession = (host: string, request: { cwd: string; sessionFile?: string; trust?: string; space: Space }) =>
   call<SessionSummary>("OpenSession", host, request);
 export const closeSession = (host: string, session: string) => call<void>("CloseSession", host, session);
 export const claimWriter = (host: string, session: string) => call<void>("ClaimWriter", host, session);
@@ -331,7 +335,19 @@ export const hidden = () => call<void>("Hidden");
 export const pushKey = () => call<string>("PushKey");
 export const pushSubscribe = (subscription: PushSubscriptionJSON) => call<void>("PushSubscribe", subscription);
 export const testNotice = () => call<void>("TestNotice");
-export const history = (host: string) => call<StoredSession[]>("History", host);
+export const history = (host: string, space: Space) => call<StoredSession[]>("History", host, space);
+export interface AgentImported {
+  path: string;
+  exists: boolean;
+  conversations: number;
+  knowledge: number;
+  skills: number;
+  schedules: number;
+  rules: number;
+  servers: number;
+}
+export const agentImport = (host: string, look: boolean) => call<AgentImported>("AgentImport", host, look);
+export const agent = <T>(host: string, name: string, ...args: unknown[]) => call<T>("AgentCall", host, { name, args });
 export const searchFiles = (host: string, cwd: string, query: string) => call<{ files: string[]; truncated: boolean }>("SearchFiles", host, cwd, query);
 export const trust = (host: string, cwd: string) => call<ProjectTrust>("Trust", host, cwd);
 export const setTrust = (host: string, cwd: string, trusted: boolean) => call<ProjectTrust>("SetTrust", host, cwd, trusted);
