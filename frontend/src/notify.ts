@@ -5,7 +5,7 @@
  * page itself shows them as long as it lives. The desktop program shows its
  * own, and so does a server that can (internal/app/watch.go).
  */
-import { hidden, isDesktop, notifies, pushKey, pushSubscribe, testNotice, type SessionSummary } from "./bridge";
+import { hidden, isDesktop, notifies, pushKey, pushSubscribe, signIn, testNotice, type SessionSummary } from "./bridge";
 
 const supported = !isDesktop && "Notification" in window && "serviceWorker" in navigator;
 let elsewhere = false; // the server shows them without a browser
@@ -22,7 +22,7 @@ function state(): State {
 const tellHidden = () => document.hidden && void hidden().catch(() => {});
 
 export async function setUp(): Promise<State> {
-  if (!supported) return "none";
+  if (!supported || signIn.viewer) return "none";
   document.addEventListener("visibilitychange", tellHidden); // the same one twice is one
   try {
     elsewhere = await notifies();

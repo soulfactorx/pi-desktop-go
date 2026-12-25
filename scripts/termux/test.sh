@@ -121,6 +121,17 @@ if [ -d "$dir/release" ]; then
 	must "which is there now" "$(call UpdateStatus '[]')" "\"version\":\"$new\""
 	must "with the conversation" "$(call Sessions '["local"]')" "$id"
 	kill -0 $server
+
+	# From another device: with the password, over TLS, and not without.
+	password=$(call NewPassword '[false]' | tr -d '"')
+	call SetAccess '[true]' >/dev/null
+	door=$(call Access '[]' | sed 's/.*"\(https:[^"]*\)".*/\1/')
+	must "it opens to other devices" "$door" "https://"
+	afar() { curl -sk --noproxy '*' -b "$HOME/app/afar" -c "$HOME/app/afar" -H 'Content-Type: application/json' -d "$2" "$door/api/$1"; }
+	must "which need the password" "$(afar call/Sessions '["local"]')" "로그인이 필요합니다"
+	afar login "{\"password\":\"$password\"}" >/dev/null
+	must "and then see the conversation" "$(afar call/Sessions '["local"]')" "$id"
+	call SetAccess '[false]' >/dev/null
 	call CloseSession "[\"local\",\"$id\"]" >/dev/null
 
 	# From the phone to a Linux computer: its daemon comes from the release.

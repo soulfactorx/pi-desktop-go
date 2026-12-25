@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as bridge from "./bridge";
 import type { HostEntry, PiStatus, SessionSummary, StoredSession, Terminal } from "./bridge";
+import { Access } from "./Access";
 import { Chat } from "./chat/Chat";
 import { Modal } from "./dialogs";
 import { FolderPicker } from "./FolderPicker";
@@ -51,6 +52,7 @@ export function App() {
 /** One machine's conversations and terminals. */
 function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; onGo: (to: Place) => void; onHostsChanged: () => Promise<void> }) {
   const { host, onGo } = props;
+  const { viewer, afar } = bridge.signIn;
   const here = props.hosts.find((h) => h.id === host);
   const [list, setList] = useState<SessionSummary[]>();
   const [history, setHistory] = useState<StoredSession[]>([]);
@@ -61,6 +63,7 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
   /** Why this machine can't be reached now */
   const [away, setAway] = useState("");
   const [managing, setManaging] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [picking, setPicking] = useState(false);
   const [opening, setOpening] = useState("");
   const [question, setQuestion] = useState<TrustQuestion>();
@@ -114,11 +117,11 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
     const load = () => {
       if (!document.hidden) bridge.history(host).then(setHistory, () => {}); // an older daemon has none
     };
-    if (files === undefined) return;
+    if (files === undefined || viewer) return;
     load();
     document.addEventListener("visibilitychange", load);
     return () => document.removeEventListener("visibilitychange", load);
-  }, [files, host]);
+  }, [files, host, viewer]);
 
   // This page came from the version that ran then. Once another runs, it
   // loads again; what was being written is kept (Composer).
@@ -157,6 +160,7 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
 
   const checkHost = useCallback(() => {
     bridge.piStatus(host).then(setStatus, () => setStatus(undefined));
+    if (bridge.signIn.viewer) return;
     bridge.hostOutdated(host).then(setOutdated, () => {});
     bridge.terminals(host).then(setTerminals, () => {});
   }, [host]);
@@ -332,9 +336,11 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
         <header>
           <strong>Pi Desktop</strong>
           <span>
-            <button className="ghost" title="터미널" aria-label="터미널" onClick={showTerminals}>
-              ›_
-            </button>
+            {!viewer && (
+              <button className="ghost" title="터미널" aria-label="터미널" onClick={showTerminals}>
+                ›_
+              </button>
+            )}
             <button className="ghost" title="새 창" aria-label="새 창" onClick={() => void bridge.newWindow()}>
               ⧉
             </button>
@@ -348,13 +354,19 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
               </option>
             ))}
           </select>
-          <button className="ghost" title="컴퓨터 추가와 관리" aria-label="컴퓨터 추가와 관리" onClick={() => setManaging(true)}>
-            ＋
-          </button>
+          {!viewer && (
+            <button className="ghost" title="컴퓨터 추가와 관리" aria-label="컴퓨터 추가와 관리" onClick={() => setManaging(true)}>
+              ＋
+            </button>
+          )}
         </div>
-        <button className="primary" onClick={() => void pick()} disabled={!!opening}>
-          {opening ? `${opening} 여는 중…` : "폴더 열기"}
-        </button>
+        {viewer ? (
+          <p className="hint">보기 전용으로 들어왔습니다. 열린 대화를 볼 수 있습니다.</p>
+        ) : (
+          <button className="primary" onClick={() => void pick()} disabled={!!opening}>
+            {opening ? `${opening} 여는 중…` : "폴더 열기"}
+          </button>
+        )}
         <nav aria-label="대화 목록">
           {list?.map((s) => (
             <div key={s.sessionId} className={`entry${s.sessionId === selected ? " selected" : ""}`}>
@@ -363,18 +375,29 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
                 <span className="title">{s.title || "새 대화"}</span>
                 <span className="folder">{folderName(s.cwd)}</span>
               </button>
-              <button className="ghost close" title="대화 닫기 (파일은 남습니다)" aria-label="대화 닫기" onClick={() => void close(s)}>
-                ×
-              </button>
+              {!viewer && (
+                <button className="ghost close" title="대화 닫기 (파일은 남습니다)" aria-label="대화 닫기" onClick={() => void close(s)}>
+                  ×
+                </button>
+              )}
             </div>
           ))}
           {!list && !away && <p className="hint">{host === "local" ? "불러오는 중…" : "연결하는 중… 처음에는 필요한 프로그램을 보내느라 조금 걸립니다."}</p>}
-          {list?.length === 0 && <p className="hint">폴더를 열면 대화가 시작됩니다.</p>}
+          {list?.length === 0 && !viewer && <p className="hint">폴더를 열면 대화가 시작됩니다.</p>}
           <History list={history.filter((s) => !openFiles.has(s.path))} disabled={!!opening} onOpen={(s) => void open(s.cwd, s.path)} />
         </nav>
         {notices !== "none" && (
           <button className="ghost" onClick={() => void allowNotices()}>
             {notices === "on" ? "알림 시험" : "작업이 끝나면 알림 받기"}
+          </button>
+        )}
+        {afar ? (
+          <button className="ghost" onClick={() => void bridge.logout()}>
+            로그아웃
+          </button>
+        ) : (
+          <button className="ghost" onClick={() => setSharing(true)}>
+            다른 기기에서 접속
           </button>
         )}
         {tested && (
@@ -394,10 +417,12 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
           <div className="banner error" role="alert">
             <span className="said">{away}</span>
             <span className="actions">
-              {here?.ssh && isKeyProblem(away) && <button onClick={() => onGo({ host: "local", command: keyCommand(here.ssh!) })}>이 기기의 키 등록</button>}
-              <button onClick={() => void reconnect()} disabled={reaching}>
-                {reaching ? "연결하는 중…" : "다시 연결"}
-              </button>
+              {!viewer && here?.ssh && isKeyProblem(away) && <button onClick={() => onGo({ host: "local", command: keyCommand(here.ssh!) })}>이 기기의 키 등록</button>}
+              {!viewer && (
+                <button onClick={() => void reconnect()} disabled={reaching}>
+                  {reaching ? "연결하는 중…" : "다시 연결"}
+                </button>
+              )}
             </span>
           </div>
         )}
@@ -409,7 +434,7 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
             </button>
           </div>
         )}
-        {version?.ready && (
+        {version?.ready && !viewer && (
           <div className="banner">
             <span>새 버전({version.ready})을 받았습니다. 대화는 끊기지 않습니다. 누르지 않아도, 5분 넘게 화면을 보지 않고 하던 작업이 없으면 스스로 바뀝니다.</span>
             <button onClick={() => void update()} disabled={updating}>
@@ -471,6 +496,7 @@ function Workspace(props: { host: string; command?: string; hosts: HostEntry[]; 
       </main>
       {picking && <FolderPicker host={host} onPick={(d) => void open(d)} onCancel={() => setPicking(false)} />}
       {managing && <Hosts hosts={props.hosts} onChanged={props.onHostsChanged} onGo={onGo} onClose={() => setManaging(false)} />}
+      {sharing && <Access onClose={() => setSharing(false)} />}
       {closing && (
         <Modal label="작업 중인 대화를 닫을까요?" onClose={() => setClosing(undefined)}>
           <h2>작업 중인 대화를 닫을까요?</h2>

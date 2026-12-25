@@ -2,8 +2,9 @@
 // serves the UI to a browser on the same machine, for where there is no
 // desktop, such as Termux on an Android phone.
 //
-// It listens on 127.0.0.1 alone and lets in only the browser that opened the
-// address it prints. Conversations go on in the host daemon when it ends.
+// It listens on 127.0.0.1 and lets in only the browser that opened the
+// address it prints; to other devices it opens when the user turns that on,
+// with a password (webserver.Door). Conversations go on in the host daemon when it ends.
 package main
 
 import (
@@ -87,6 +88,7 @@ func serve(port int, open, updates bool) error {
 	}
 	a := app.New()
 	defer app.Stop(a)
+	app.SetDoor(a, webserver.NewDoor(a, ui, hostd.Home()))
 	address := "http://" + addr + webserver.KeyPath(key)
 	if was := os.Getenv(update.UpdatedEnv); was != "" {
 		_ = os.Unsetenv(update.UpdatedEnv)

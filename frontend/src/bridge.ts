@@ -19,6 +19,8 @@ async function call<T>(method: string, ...args: unknown[]): Promise<T> {
     body: JSON.stringify(args),
   }).catch(() => undefined);
   if (!response) throw new Error("서버에 연결하지 못했습니다");
+  // Signed out, by a new password say: the page asks for it (Gate.tsx).
+  if (response.status === 401 && signIn.afar) location.reload();
   const body = await response.json().catch(() => undefined);
   if (!response.ok) throw new Error(body?.error ?? `HTTP ${response.status}`);
   return body as T;
@@ -28,6 +30,45 @@ async function native<T>(name: string, args: unknown[]): Promise<T> {
   const { Call } = await runtime!;
   return (await Call.ByName(name, ...args)) as T;
 }
+
+/** How this page was let in: on another device (afar), and only to look (viewer). */
+export const signIn = { afar: false, viewer: false };
+
+/** Tells whether this page is let in. The desktop's windows and this machine's browser always are. */
+export async function whoAmI(): Promise<boolean> {
+  if (isDesktop) return true;
+  const response = await fetch("/api/session").catch(() => undefined);
+  if (!response?.ok) throw new Error("서버에 연결하지 못했습니다");
+  const now = (await response.json()) as { signedIn: boolean; viewer?: boolean; afar?: boolean };
+  signIn.afar = !!now.afar;
+  signIn.viewer = !!now.viewer;
+  return now.signedIn;
+}
+
+export async function login(password: string): Promise<void> {
+  const response = await fetch("/api/login", { method: "POST", body: JSON.stringify({ password }) }).catch(() => undefined);
+  if (!response) throw new Error("서버에 연결하지 못했습니다");
+  if (!response.ok) throw new Error((await response.json().catch(() => undefined))?.error ?? `HTTP ${response.status}`);
+}
+
+export async function logout(): Promise<void> {
+  await fetch("/api/logout", { method: "POST" });
+  location.reload();
+}
+
+/** How browsers on other devices reach the app (internal/app/access.go). */
+export interface Access {
+  on: boolean;
+  problem?: string;
+  addresses: string[];
+  fingerprint?: string;
+  password: boolean;
+  viewer: boolean;
+}
+export const access = () => call<Access>("Access");
+export const setAccess = (on: boolean) => call<void>("SetAccess", on);
+export const newPassword = (viewer: boolean) => call<string>("NewPassword", viewer);
+export const removeViewer = () => call<void>("RemoveViewer");
 
 export interface SessionSummary {
   sessionId: string;
