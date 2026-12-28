@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as bridge from "../bridge";
 import { Modal } from "../dialogs";
@@ -41,7 +42,7 @@ export function Events(props: { host: string; session: string; last: number; onC
       <header>
         <h2>Pi가 보낸 것</h2>
         <button className="ghost" aria-label="닫기" onClick={props.onClose}>
-          ×
+          <X />
         </button>
       </header>
       <div className="page events">

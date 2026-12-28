@@ -1,3 +1,4 @@
+import { CornerLeftUp, FileText, Folder, House, Image, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as bridge from "./bridge";
 import type { FileEntry, FileList, FileUsage } from "./bridge";
@@ -151,7 +152,7 @@ export function Files(props: { host: string; at: string; onOpen: (cwd: string) =
       <header>
         <h2>파일</h2>
         <button className="ghost" aria-label="닫기" onClick={props.onClose}>
-          ×
+          <X />
         </button>
       </header>
       <div
@@ -176,10 +177,10 @@ export function Files(props: { host: string; at: string; onOpen: (cwd: string) =
           }}
         >
           <button type="button" aria-label="위 폴더" title="위 폴더" disabled={!list?.parent} onClick={() => enter(list!.parent!)}>
-            ↑
+            <CornerLeftUp />
           </button>
           <button type="button" aria-label="홈 폴더" title="홈 폴더" onClick={() => enter("")}>
-            ⌂
+            <House />
           </button>
           <input aria-label="폴더 경로" value={typed} spellCheck={false} autoCapitalize="off" onChange={(e) => setTyped(e.target.value)} />
           <button>이동</button>
@@ -279,7 +280,7 @@ export function Files(props: { host: string; at: string; onOpen: (cwd: string) =
                 onChange={(e) => setChosen(e.target.checked ? [...chosen, f.path] : chosen.filter((p) => p !== f.path))}
               />
               <button disabled={!!doing} onClick={() => open(f)}>
-                <span aria-hidden>{f.dir ? "📁" : pictureType(f.name) ? "🖼" : "📄"}</span>
+                {f.dir ? <Folder className="folder" /> : pictureType(f.name) ? <Image /> : <FileText />}
                 <span>
                   {f.name}
                   <small>{[sizeOf(f), f.modified > 0 && timeAgo(f.modified), f.link && "링크"].filter(Boolean).join(" · ")}</small>

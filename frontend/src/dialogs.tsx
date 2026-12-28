@@ -1,3 +1,4 @@
+import { Ellipsis, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** A box over the page. Escape and a click beside it close it. */
@@ -24,6 +25,32 @@ export function Modal(props: { label: string; onClose: () => void; className?: s
         {props.children}
       </div>
     </div>
+  );
+}
+
+/** A large box of pages, with their names at its side; on a phone, above. */
+export function Tabbed<K extends string>(props: { label: string; tabs: Record<K, { name: string; icon: ReactNode }>; tab: K; onTab: (tab: K) => void; onClose: () => void; children: ReactNode }) {
+  return (
+    <Modal label={props.label} className="wide-box manage tabbed" onClose={props.onClose}>
+      <header>
+        <h2>{props.label}</h2>
+        <div role="tablist" aria-orientation="vertical">
+          {(Object.keys(props.tabs) as K[]).map((t) => (
+            <button key={t} role="tab" aria-selected={t === props.tab} onClick={() => props.onTab(t)}>
+              {props.tabs[t].icon}
+              {props.tabs[t].name}
+            </button>
+          ))}
+        </div>
+        <button className="ghost" aria-label="닫기" onClick={props.onClose}>
+          <X />
+        </button>
+      </header>
+      <div className="body">
+        <h2 aria-hidden>{props.tabs[props.tab].name}</h2>
+        {props.children}
+      </div>
+    </Modal>
   );
 }
 
@@ -57,10 +84,13 @@ export interface MenuItem {
   label: string;
   run: () => void;
   disabled?: boolean;
+  icon?: ReactNode;
+  /** Begins another group, after a line */
+  apart?: boolean;
 }
 
-/** A button with a list of things to do under it. */
-export function Menu(props: { label: string; items: MenuItem[] }) {
+/** A button with a list of things to do under it, or over it. */
+export function Menu(props: { label: string; items: MenuItem[]; up?: boolean; icon?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const at = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -76,9 +106,9 @@ export function Menu(props: { label: string; items: MenuItem[] }) {
     };
   }, [open]);
   return (
-    <div className="menu" ref={at}>
+    <div className={props.up ? "menu up" : "menu"} ref={at}>
       <button className="ghost" aria-label={props.label} title={props.label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        ⋯
+        {props.icon ?? <Ellipsis />}
       </button>
       {open && (
         <div role="menu">
@@ -86,12 +116,14 @@ export function Menu(props: { label: string; items: MenuItem[] }) {
             <button
               key={item.label}
               role="menuitem"
+              className={item.apart ? "apart" : undefined}
               disabled={item.disabled}
               onClick={() => {
                 setOpen(false);
                 item.run();
               }}
             >
+              {item.icon}
               {item.label}
             </button>
           ))}

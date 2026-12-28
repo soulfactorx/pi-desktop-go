@@ -1,5 +1,6 @@
+import { BookOpen, Bot, ChartNoAxesColumn, Download, ListTodo, Plug, ShieldCheck, SlidersHorizontal, Sparkles } from "lucide-react";
 import { useState } from "react";
-import { Modal } from "../dialogs";
+import { Tabbed } from "../dialogs";
 import { Import } from "./Import";
 import { Knowledge } from "./Knowledge";
 import { Mcp } from "./Mcp";
@@ -10,28 +11,26 @@ import { Skills } from "./Skills";
 import { Tasks } from "./Tasks";
 import { Usage } from "./Usage";
 
-const PAGES = { tasks: ["작업·예약", Tasks], knowledge: ["지식", Knowledge], skills: ["스킬", Skills], mcp: ["웹 검색·MCP", Mcp], rules: ["승인", Rules], usage: ["사용량", Usage], peers: ["다른 Agent", Peers], import: ["가져오기", Import], numbers: ["세부 수치", Numbers] } as const;
+const PAGES = {
+  tasks: { name: "작업·예약", icon: <ListTodo />, Page: Tasks },
+  knowledge: { name: "지식", icon: <BookOpen />, Page: Knowledge },
+  skills: { name: "스킬", icon: <Sparkles />, Page: Skills },
+  mcp: { name: "웹 검색·MCP", icon: <Plug />, Page: Mcp },
+  rules: { name: "승인", icon: <ShieldCheck />, Page: Rules },
+  usage: { name: "사용량", icon: <ChartNoAxesColumn />, Page: Usage },
+  peers: { name: "다른 Agent", icon: <Bot />, Page: Peers },
+  import: { name: "가져오기", icon: <Download />, Page: Import },
+  numbers: { name: "세부 수치", icon: <SlidersHorizontal />, Page: Numbers },
+} as const;
 type Name = keyof typeof PAGES;
 
 /** What the agent keeps on one machine. */
 export function AgentPanel(props: { host: string; onClose: () => void }) {
   const [page, setPage] = useState<Name>("tasks");
-  const Page = PAGES[page][1];
+  const { Page } = PAGES[page];
   return (
-    <Modal label="Agent 관리" className="wide-box manage" onClose={props.onClose}>
-      <header>
-        <div role="tablist">
-          {(Object.keys(PAGES) as Name[]).map((p) => (
-            <button key={p} role="tab" aria-selected={p === page} onClick={() => setPage(p)}>
-              {PAGES[p][0]}
-            </button>
-          ))}
-        </div>
-        <button className="ghost" aria-label="닫기" onClick={props.onClose}>
-          ×
-        </button>
-      </header>
+    <Tabbed label="Agent 관리" tabs={PAGES} tab={page} onTab={setPage} onClose={props.onClose}>
       <Page host={props.host} />
-    </Modal>
+    </Tabbed>
   );
 }

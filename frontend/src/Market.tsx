@@ -1,3 +1,4 @@
+import { ChevronLeft } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import * as bridge from "./bridge";
 import type { MarketDetail, MarketPackage } from "./bridge";
@@ -84,7 +85,7 @@ function Packages(props: { host: string; folders: string[]; onPackage: (args: st
     return (
       <div className="page">
         <div className="buttons">
-          <button onClick={() => setDetail(undefined)}>‹ 목록</button>
+          <button onClick={() => setDetail(undefined)}><ChevronLeft /> 목록</button>
         </div>
         <h2>
           {detail.name} <small className="hint">{detail.version}</small>

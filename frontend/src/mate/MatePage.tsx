@@ -1,3 +1,4 @@
+import { ChevronLeft } from "lucide-react";
 import { Import } from "../agent/Import";
 import { Mcp } from "../agent/Mcp";
 import { Problem } from "../agent/parts";
@@ -37,7 +38,7 @@ export function MatePage(props: { mate?: Mate; page: string; onBack: () => void 
     <section className="chat mate">
       <header>
         <button className="ghost back" aria-label="목록으로" onClick={props.onBack}>
-          ‹
+          <ChevronLeft />
         </button>
         <strong>{PAGES[page]}</strong>
       </header>

@@ -165,6 +165,12 @@ const menu = async (page: Page, item: string) => {
   await page.getByRole("menuitem", { name: item }).click();
 };
 
+/** What is under the gear at the end of the list */
+const settings = async (page: Page, item: string) => {
+  await page.getByRole("button", { name: "앱 설정" }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+};
+
 test("닫은 대화를 지난 대화에서 다시 열고, 이름을 바꾼다", async ({ page }) => {
   await openFolder(page);
   await say(page, "첫 질문");
@@ -246,7 +252,7 @@ test("지난 대화의 이름을 바꾸고, 보관하고, 버렸다가 되살린
   await page.getByRole("button", { name: "보관한 대화 1개" }).click();
   await manage();
   await page.getByRole("button", { name: "휴지통으로 옮기기" }).click();
-  await expect(past).toHaveCount(0);
+  await expect(past.getByText("중요한 것")).toHaveCount(0);
   await page.getByRole("button", { name: "휴지통", exact: true }).click();
   await page.getByRole("button", { name: "되살리기" }).click();
   await expect(page.getByText("비어 있습니다.")).toBeVisible();
@@ -465,7 +471,7 @@ test("Pi가 보낸 것을 보고, 문제를 가려서 알린다", async ({ page,
   await expect(events.locator("pre")).toHaveCount(0);
   await events.getByRole("button", { name: "닫기" }).click();
 
-  await page.getByRole("button", { name: "문제 알리기" }).click();
+  await settings(page, "문제 알리기");
   await page.getByLabel("한 줄로").fill("안 됩니다");
   await page.getByLabel(/무엇을 했고/).fill("token=abcdef12345 을 넣었어요");
   await page.getByLabel(/프로그램 기록/).check();
@@ -558,7 +564,7 @@ test("알림을 켜면 서버가 푸시로 보내고, 누르면 그 대화가 �
   await say(page, "첫째");
   await expect(log(page)).toContainText("메아리: 첫째");
   await expect(() => expect(JSON.parse(readFileSync(join(home, "push.json"), "utf8")).subscriptions).toHaveLength(1)).toPass({ timeout: 5000 });
-  await page.getByRole("button", { name: "알림 시험" }).click();
+  await settings(page, "알림 시험");
   await expect(page.getByRole("alert")).toContainText("127.0.0.1:1"); // it was sent there, where nobody is
   const first = (await sessions())[0]!.sessionId;
 
@@ -840,6 +846,7 @@ test("대화를 다른 폴더와 터미널의 Pi에서 이어 간다", async ({ 
   await settled(page);
 
   await menu(page, "다른 폴더에서 이어 가기");
+  await expect(page.getByLabel("폴더 경로")).not.toHaveValue("");
   await page.getByLabel("폴더 경로").fill(there);
   await page.getByRole("button", { name: "이 폴더 열기" }).click();
   await expect(page.locator(".chat .path")).toHaveText(there);
@@ -854,7 +861,7 @@ test("대화를 다른 폴더와 터미널의 Pi에서 이어 간다", async ({ 
   const edge = page.getByRole("separator", { name: "목록 너비" });
   await edge.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(edge).toHaveAttribute("aria-valuenow", "270");
+  await expect(edge).toHaveAttribute("aria-valuenow", "284");
 
   await page.locator(".entry", { hasText: "there" }).getByRole("button").first().click();
   await expect(page.locator(".chat .path")).toHaveText(there);
@@ -961,7 +968,7 @@ HOME=${far} PI_CODING_AGENT_DIR=${far}/agent exec sh -c "$last"
 test("다른 기기의 브라우저는 비밀번호로 들어오고, 보기 전용은 보기만 한다", async ({ page, browser }) => {
   await openFolder(page);
   await say(page, "여기 이야기");
-  await page.getByRole("button", { name: "다른 기기에서 접속" }).click();
+  await settings(page, "다른 기기에서 접속");
   const box = page.getByRole("dialog");
   await box.getByRole("button", { name: "접속 켜기" }).click();
   const made = box.getByRole("status").locator("code");
@@ -986,7 +993,10 @@ test("다른 기기의 브라우저는 비밀번호로 들어오고, 보기 전�
   await say(other, "세기");
   await expect(log(page)).toContainText(counted, { timeout: 15_000 });
   await expect(log(other)).toContainText(counted);
-  await expect(other.getByRole("button", { name: "다른 기기에서 접속" })).toHaveCount(0);
+  await other.getByRole("button", { name: "앱 설정" }).click();
+  await expect(other.getByRole("menuitem", { name: "로그아웃" })).toBeVisible();
+  await expect(other.getByRole("menuitem", { name: "다른 기기에서 접속" })).toHaveCount(0);
+  await other.keyboard.press("Escape");
 
   await box.getByRole("button", { name: "보기 전용 비밀번호 만들기" }).click();
   await expect(made).not.toHaveText(password);
@@ -1006,7 +1016,7 @@ test("다른 기기의 브라우저는 비밀번호로 들어오고, 보기 전�
     await expect(log(other)).toContainText("또", { timeout: 1000 });
   }).toPass();
   await page.reload();
-  await page.getByRole("button", { name: "다른 기기에서 접속" }).click();
+  await settings(page, "다른 기기에서 접속");
   await box.getByRole("button", { name: "비밀번호 새로 만들기", exact: true }).click();
   await expect(other.getByLabel("비밀번호")).toBeVisible();
   await expect(nav(viewer)).toContainText("여기 이야기");

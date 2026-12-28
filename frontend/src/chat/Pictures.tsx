@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Modal } from "../dialogs";
 
@@ -30,13 +31,13 @@ export function Pictures(props: { list: Array<{ mimeType: string; data: string }
             {many && (
               <>
                 <button aria-label="앞의 이미지" onClick={() => go(-1)}>
-                  ‹
+                  <ChevronLeft />
                 </button>
                 <span>
                   {at + 1} / {props.list.length}
                 </span>
                 <button aria-label="다음 이미지" onClick={() => go(1)}>
-                  ›
+                  <ChevronRight />
                 </button>
               </>
             )}

@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { McpServerView } from "../../../agentkit/isolation/src/mcp-presets";
 import type { MateConfig } from "../../../agentkit/runner/src/types";
@@ -46,7 +47,7 @@ export function Settings({ mate }: { mate: Mate }) {
           <div className="buttons">
             {config.chatGrants.map((g) => (
               <button key={g} title="허용을 거둡니다" disabled={busy} onClick={() => save({ chatGrants: flip(config.chatGrants, g) })}>
-                {describeGrant(g)} ×
+                {describeGrant(g)} <X />
               </button>
             ))}
           </div>

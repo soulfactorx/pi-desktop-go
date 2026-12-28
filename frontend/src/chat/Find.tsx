@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { findRanges, paint, type FindOptions } from "./search";
 
@@ -75,13 +76,13 @@ export function Find(props: { view: RefObject<HTMLElement>; again: unknown; onCl
         <u>ab</u>
       </button>
       <button className="ghost" title="앞의 것" aria-label="앞의 것" disabled={!found.length} onClick={() => go(found, at - 1)}>
-        ↑
+        <ChevronUp />
       </button>
       <button className="ghost" title="다음 것" aria-label="다음 것" disabled={!found.length} onClick={() => go(found, at + 1)}>
-        ↓
+        <ChevronDown />
       </button>
       <button className="ghost" title="닫기" aria-label="찾기 닫기" onClick={props.onClose}>
-        ×
+        <X />
       </button>
     </div>
   );
