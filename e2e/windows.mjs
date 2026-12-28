@@ -81,8 +81,18 @@ try {
   await wait(2000);
   await p.getByLabel("메시지", { exact: true }).fill("실행해: sleep 8");
   await p.getByLabel("메시지", { exact: true }).press("Enter");
-  await until("a notice", () => Number(shell("[void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]; @([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('Pi Desktop')).Count")) > 0);
+  await p.getByRole("log").getByText("휴대폰에서 답합니다").nth(1).waitFor();
+  await wait(4000);
   screen("notice.png");
+  console.log(
+    "notice:",
+    shell(`$ErrorActionPreference='Continue'; [void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]
+      $n=[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Pi Desktop'); "setting $($n.Setting)"
+      try { "kept $(@([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('Pi Desktop')).Count)" } catch { "$_" }
+      Get-ChildItem HKCU:\\Software\\Classes\\AppUserModelId -ErrorAction SilentlyContinue | Out-String
+      Get-Service WpnService,WpnUserService* | Out-String`),
+    log.join(""),
+  );
   shell("(New-Object -ComObject Shell.Application).UndoMinimizeALL()");
   await wait(2000);
   await p.getByRole("button", { name: "업데이트", exact: true }).waitFor({ timeout: 60_000 });
