@@ -4,11 +4,30 @@ import type { MarketDetail, MarketPackage } from "./bridge";
 import { openUrl } from "./bridge";
 import { Markdown } from "./chat/Markdown";
 import { FolderSelect } from "./FolderSelect";
+import { Github } from "./Github";
 import { KINDS } from "./Resources";
 import { message, timeAgo } from "./text";
 
+/** What others made for Pi. */
+export function Market(props: { host: string; agentDir: string; folders: string[]; onPackage: (args: string[], cwd: string) => void }) {
+  const [from, setFrom] = useState<"npm" | "github">("npm");
+  return (
+    <>
+      <div className="spaces" role="radiogroup" aria-label="어디에서">
+        <button role="radio" aria-checked={from === "npm"} onClick={() => setFrom("npm")}>
+          npm 패키지
+        </button>
+        <button role="radio" aria-checked={from === "github"} onClick={() => setFrom("github")}>
+          GitHub의 스킬·프롬프트
+        </button>
+      </div>
+      {from === "npm" ? <Packages {...props} /> : <Github {...props} />}
+    </>
+  );
+}
+
 /** The packages for Pi on npm: to find, read about, and install. */
-export function Market(props: { host: string; folders: string[]; onPackage: (args: string[], cwd: string) => void }) {
+function Packages(props: { host: string; folders: string[]; onPackage: (args: string[], cwd: string) => void }) {
   const { host } = props;
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<MarketPackage[]>();
@@ -34,7 +53,10 @@ export function Market(props: { host: string; folders: string[]; onPackage: (arg
   }, []);
   useEffect(() => void search("", 0), [search]);
   useEffect(() => {
-    bridge.resources(host, folder).then((r) => setInstalled(r.packages.map((p) => p.source)), () => setInstalled([]));
+    bridge.resources(host, folder).then(
+      (r) => setInstalled(r.packages.map((p) => p.source)),
+      () => setInstalled([]),
+    );
   }, [host, folder]);
   const has = (name: string) => installed.some((s) => s === `npm:${name}` || s.startsWith(`npm:${name}@`));
 

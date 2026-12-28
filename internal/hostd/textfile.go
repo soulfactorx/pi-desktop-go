@@ -59,7 +59,7 @@ func mark(b []byte) string {
 }
 
 // writeText replaces the file that was read with that mark, or makes the one
-// that was not there. What it was stays beside it as .bak.
+// that was not there. What it was stays beside it as .bak, unless NoBackup.
 func writeText(p protocol.TextFile) (protocol.TextFile, error) {
 	if len(p.Text) > largestText {
 		return p, errors.New("너무 커서 저장할 수 없습니다")
@@ -81,8 +81,10 @@ func writeText(p protocol.TextFile) (protocol.TextFile, error) {
 		if st, err := os.Stat(path); err == nil {
 			mode = st.Mode().Perm()
 		}
-		if err := replaceFile(path+".bak", []byte(now.Text), mode); err != nil {
-			return p, err
+		if !p.NoBackup {
+			if err := replaceFile(path+".bak", []byte(now.Text), mode); err != nil {
+				return p, err
+			}
 		}
 	}
 	if err := replaceFile(path, []byte(p.Text), mode); err != nil {

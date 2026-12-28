@@ -51,6 +51,15 @@ const (
 	StoredTrash        = "stored.trash"
 	FsListDir          = "fs.listDir"
 	FsMakeDir          = "fs.makeDir"
+	FilesList          = "files.list"
+	FilesChange        = "files.change"
+	FilesRead          = "files.read"
+	FilesUsage         = "files.usage"
+	FolderAbout        = "folder.about"
+	FolderDiff         = "folder.diff"
+	FolderInherit      = "folder.inherit"
+	PromptNext         = "prompt.next"
+	WatchLookMethod    = "watch.look"
 	FsSearch           = "fs.search"
 	TrustGet           = "trust.get"
 	TrustSet           = "trust.set"
@@ -297,6 +306,99 @@ type StoredChange struct {
 	Name string `json:"name,omitempty"`
 }
 
+type FileEntry struct {
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Dir      bool   `json:"dir,omitempty"`
+	Link     bool   `json:"link,omitempty"`
+	Size     int64  `json:"size"`
+	Modified int64  `json:"modified"`
+}
+
+type FileList struct {
+	Path      string      `json:"path"`
+	Parent    string      `json:"parent,omitempty"`
+	Home      string      `json:"home"`
+	Files     []FileEntry `json:"files"`
+	Truncated bool        `json:"truncated,omitempty"`
+}
+
+// FileChange makes a folder or a file of a name in To, puts a file that came
+// with move.write (Name is its id) at To, gives one a name, copies or moves
+// Paths into the folder To, or erases them.
+type FileChange struct {
+	What  string   `json:"what"` // folder, file, put, name, copy, move, erase
+	Paths []string `json:"paths,omitempty"`
+	To    string   `json:"to,omitempty"`
+	Name  string   `json:"name,omitempty"`
+}
+
+type FilePiece struct {
+	Path   string `json:"path"`
+	Offset int64  `json:"offset"`
+}
+
+// FileUsage is what the things in a folder take of the disk.
+type FileUsage struct {
+	Total   int64            `json:"total"`
+	Sizes   map[string]int64 `json:"sizes"` // by name
+	Largest []FileEntry      `json:"largest"`
+	Partial bool             `json:"partial,omitempty"` // it took too long
+}
+
+type FolderRef struct {
+	Cwd  string `json:"cwd"`
+	Path string `json:"path,omitempty"` // of a changed file, as git names it
+	Own  bool   `json:"own,omitempty"`  // takes nothing from the folders above
+}
+
+type Folder struct {
+	Git       *GitInfo  `json:"git,omitempty"`
+	Guides    []string  `json:"guides"` // the AGENTS.md files Pi reads
+	Inherited Inherited `json:"inherited"`
+	Problem   string    `json:"problem,omitempty"`
+}
+
+type GitInfo struct {
+	Root    string      `json:"root"`
+	Branch  string      `json:"branch,omitempty"`
+	Head    string      `json:"head,omitempty"`
+	Subject string      `json:"subject,omitempty"`
+	Remote  string      `json:"remote,omitempty"`
+	Ahead   int         `json:"ahead,omitempty"`
+	Behind  int         `json:"behind,omitempty"`
+	Changed int         `json:"changed"`
+	Changes []GitChange `json:"changes"` // the first of them
+}
+
+type GitChange struct {
+	State string `json:"state"` // git's two letters
+	Path  string `json:"path"`
+}
+
+// Inherited is what a folder has from those above it.
+type Inherited struct {
+	Own     bool            `json:"own"` // it takes nothing
+	Sources []InheritSource `json:"sources"`
+	Args    []string        `json:"-"` // for Pi
+}
+
+type InheritSource struct {
+	Dir     string   `json:"dir"`
+	Trusted bool     `json:"trusted"`
+	Names   []string `json:"names"`
+}
+
+type NextPrompt struct {
+	Talk  string `json:"talk"`
+	Model string `json:"model,omitempty"` // provider/id
+}
+
+type WatchLook struct {
+	ID    string   `json:"id"`
+	Roots []string `json:"roots"`
+}
+
 type TrashedSession struct {
 	ID           string `json:"id"`
 	DeletedAt    int64  `json:"deletedAt"`
@@ -341,10 +443,11 @@ type Terminal struct {
 // TextFile is a file that is edited. Mark tells what it was when it was
 // read; one that isn't there has none.
 type TextFile struct {
-	Path   string `json:"path"`
-	Exists bool   `json:"exists"`
-	Text   string `json:"text"`
-	Mark   string `json:"mark"`
+	Path     string `json:"path"`
+	Exists   bool   `json:"exists"`
+	Text     string `json:"text"`
+	Mark     string `json:"mark"`
+	NoBackup bool   `json:"noBackup,omitempty"` // no .bak beside it: a file of the user's own
 }
 
 // ResourceRef names an extension, skill, prompt or theme that Pi loads for a

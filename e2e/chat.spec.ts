@@ -74,6 +74,9 @@ async function say(page: Page, text: string) {
   await box.press("Enter");
 }
 
+/** Closing asks first while Pi is at work, which it still is a moment after the last word. */
+const settled = (page: Page) => expect(page.getByText("작업 중…")).toHaveCount(0);
+
 const counted = Array.from({ length: 60 }, (_, i) => `n${i}`).join(" ");
 
 test("물으면 답이 오고, Shift+Enter는 줄을 바꾼다", async ({ page }) => {
@@ -170,6 +173,7 @@ test("닫은 대화를 지난 대화에서 다시 열고, 이름을 바꾼다", 
   await page.getByLabel("대화 이름", { exact: true }).last().fill("새 이름");
   await page.getByRole("button", { name: "확인" }).click();
   await expect(nav(page).getByRole("button", { name: /새 이름/ })).toBeVisible();
+  await settled(page);
   await page.getByRole("button", { name: "대화 닫기" }).click();
   const stored = page.getByRole("region", { name: "지난 대화" }).getByRole("button", { name: /새 이름/ });
   await stored.click();
@@ -228,6 +232,7 @@ test("지난 대화의 이름을 바꾸고, 보관하고, 버렸다가 되살린
   await openFolder(page);
   await say(page, "첫 질문");
   await expect(log(page)).toContainText("메아리: 첫 질문");
+  await settled(page);
   await page.getByRole("button", { name: "대화 닫기" }).click();
   const past = page.getByRole("region", { name: "지난 대화" });
   const manage = () => page.getByRole("button", { name: "지난 대화 관리" }).click();
@@ -729,6 +734,68 @@ test("스킬을 만들고 끄고 지우고, 패키지를 찾아 설치한다", a
   await expect(panel.getByRole("region", { name: "패키지" })).toContainText("npm:pi-nice");
   expect(settings().packages).toEqual(["npm:pi-nice"]);
   npm.close();
+});
+
+test("파일을 올리고, 고치고, 옮기고, 지운다", async ({ page }) => {
+  const work = join(home, "work");
+  mkdirSync(join(work, "old"), { recursive: true });
+  writeFileSync(join(work, "tsconfig.json"), "// 주석\n{}\n");
+  await page.goto(url());
+  await page.getByRole("button", { name: "파일", exact: true }).click();
+  const box = page.getByRole("dialog", { name: "파일" });
+  await expect(box.getByLabel("폴더 경로")).not.toHaveValue("");
+  await box.getByLabel("폴더 경로").fill(work);
+  await box.getByRole("button", { name: "이동" }).click();
+  await expect(box.getByRole("listitem")).toHaveCount(2);
+
+  await box.getByLabel("올릴 파일").setInputFiles({ name: "메모.txt", mimeType: "text/plain", buffer: Buffer.from("하나") });
+  await expect(box.getByRole("status")).toContainText("1개를 올렸습니다");
+  await box.getByRole("button", { name: /^메모\.txt(?! 메뉴)/ }).click();
+  await page.getByLabel("파일 내용").fill("둘");
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect.poll(() => readFileSync(join(work, "메모.txt"), "utf8")).toBe("둘");
+  expect(existsSync(join(work, "메모.txt.bak"))).toBe(false);
+
+  const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  writeFileSync(join(work, "점.png"), Buffer.from(dot, "base64"));
+  await box.getByRole("button", { name: "이동" }).click();
+  await box.getByRole("button", { name: /^점\.png(?! 메뉴)/ }).click();
+  await expect.poll(() => page.getByRole("img", { name: "점.png" }).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1);
+  await page.getByRole("dialog", { name: "점.png" }).getByRole("button", { name: "닫기" }).click();
+
+  await box.getByLabel("메모.txt 고르기").check();
+  await box.getByRole("button", { name: "옮기기" }).click();
+  await box.getByRole("button", { name: /old/ }).first().click();
+  await box.getByRole("button", { name: "여기에 두기" }).click();
+  await expect(box.getByRole("listitem")).toContainText("메모.txt");
+  expect(existsSync(join(work, "old", "메모.txt"))).toBe(true);
+
+  await box.getByRole("button", { name: "메모.txt 메뉴" }).click();
+  await box.getByRole("menuitem", { name: "지우기" }).click();
+  await page.getByRole("dialog", { name: "지우기" }).getByRole("button", { name: "지우기" }).click();
+  await expect(box).toContainText("빈 폴더입니다");
+  expect(existsSync(join(work, "tsconfig.json"))).toBe(true);
+  await box.getByRole("button", { name: "닫기" }).click();
+
+  await page.getByRole("button", { name: "활동" }).click();
+  await expect(page.getByRole("region", { name: "한 일" })).toContainText("파일 지우기");
+});
+
+test("작업 폴더의 git과 지침을 보인다", async ({ page }) => {
+  const git = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: home });
+  writeFileSync(join(home, "AGENTS.md"), "하나\n");
+  git("init", "-q", "-b", "main");
+  git("add", "AGENTS.md");
+  git("commit", "-qm", "처음");
+  writeFileSync(join(home, "AGENTS.md"), "둘\n");
+  await openFolder(page);
+  await page.getByRole("button", { name: "대화 메뉴" }).click();
+  await page.getByRole("menuitem", { name: "작업 폴더" }).click();
+  const box = page.getByRole("dialog", { name: "작업 폴더" });
+  await expect(box.getByRole("region", { name: "git" })).toContainText("main");
+  await box.getByRole("button", { name: /^AGENTS.md/ }).click();
+  await expect(box.locator(".diff .added")).toHaveText(/둘/);
+  await expect(box.getByRole("region", { name: "Pi가 읽는 지침" })).toContainText(join(home, "AGENTS.md"));
 });
 
 test("SSH로 다른 컴퓨터의 Pi를 쓰고, 연결이 끊겨도 빠짐없이 이어진다", async ({ page }) => {

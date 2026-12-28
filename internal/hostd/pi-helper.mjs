@@ -1,6 +1,7 @@
 // What only the installed Pi's own code can tell or do: which providers it
 // knows, signing in to them, and what it loads for a folder. Run by the daemon (helper.go) with Pi's Node:
 //   pi-helper.mjs <Pi's package folder> providers | models | logout <id> | login <id> <oauth|api_key>
+//     | above <folder> <JSON list of folders over it, the nearest first>
 //     | resources <folder, or "" for the user's own> | switch <folder> <kind> <path> <on|off>
 // It writes JSON lines, and while signing in reads the answers the same way.
 import { existsSync, readFileSync } from "node:fs";
@@ -87,6 +88,40 @@ async function resources(cwd) {
   out({ answer: { items, packages: packages.map((p) => ({ source: p.source, installed: !!p.installedPath })) } });
 }
 
+const nameOf = (path) => {
+  const file = basename(path);
+  const whole = file.toLowerCase() === "skill.md" || /^index\.[a-z]+$/.test(file);
+  return basename(whole ? dirname(path) : path, whole ? "" : extname(path));
+};
+
+/** What the folders over one have that it hasn't itself, as arguments for Pi. */
+async function above(cwd, dirs) {
+  const FLAGS = { skills: "--skill", prompts: "--prompt-template", extensions: "-e" };
+  const own = async (dir) => {
+    const { found } = await packagesOf(dir);
+    const inside = (path) => !relative(join(dir, ".pi"), path).startsWith("..");
+    return Object.keys(FLAGS).flatMap((kind) =>
+      found[kind]
+        // Pi itself reads .agents/skills up to the repository's top.
+        .filter(({ path, enabled, metadata: m }) => enabled && m.scope === "project" && (m.origin === "package" || inside(path)))
+        .map(({ path }) => ({ kind, path, name: nameOf(path) })),
+    );
+  };
+  const taken = new Set((await own(cwd)).map((r) => `${r.kind} ${r.name}`));
+  const args = [];
+  const names = {};
+  for (const dir of dirs) {
+    names[dir] = [];
+    for (const r of await own(dir)) {
+      if (taken.has(`${r.kind} ${r.name}`)) continue;
+      taken.add(`${r.kind} ${r.name}`);
+      args.push(FLAGS[r.kind], r.path);
+      names[dir].push(r.name);
+    }
+  }
+  out({ answer: { args, names } });
+}
+
 /** Turns one thing on or off, as `pi config` does: with +path or -path in the settings. */
 async function switchOne(cwd, kind, path, on) {
   const { settings, found } = await packagesOf(cwd);
@@ -142,9 +177,10 @@ async function login(models) {
 }
 
 try {
-  const models = what === "resources" || what === "switch" ? undefined : await runtime();
+  const models = ["resources", "switch", "above"].includes(what) ? undefined : await runtime();
   if (what === "resources") await resources(args[0]);
   else if (what === "switch") await switchOne(...args);
+  else if (what === "above") await above(args[0], JSON.parse(args[1]));
   else if (what === "providers") await providers(models);
   else if (what === "models") out({ answer: (await models.getAvailable()).map(({ provider, id, name }) => ({ provider, id, name })) });
   else if (what === "logout") await models.logout(provider);

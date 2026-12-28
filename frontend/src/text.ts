@@ -8,6 +8,13 @@ export function matches(query: string, texts: Array<string | undefined>): boolea
   return query.toLowerCase().split(/\s+/).every((word) => all.includes(word));
 }
 
+export const fileSize = (bytes: number) => {
+  if (bytes < 1000) return `${bytes}B`;
+  if (bytes < 1 << 20) return `${Math.max(1, Math.round(bytes / 1024))}KB`;
+  if (bytes < 1 << 30) return `${(bytes / (1 << 20)).toFixed(1)}MB`;
+  return `${(bytes / (1 << 30)).toFixed(1)}GB`;
+};
+
 export function timeAgo(at: number, now = Date.now()): string {
   const minutes = Math.floor((now - at) / 60_000);
   if (minutes < 1) return "방금";

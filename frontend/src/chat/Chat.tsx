@@ -2,7 +2,8 @@ import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffec
 import * as bridge from "../bridge";
 import type { Dialog, SessionSummary } from "../bridge";
 import { copy } from "../clipboard";
-import { AskText, Menu, type MenuItem } from "../dialogs";
+import { AskText, Menu, Modal, type MenuItem } from "../dialogs";
+import { TextEditor } from "../TextEditor";
 import { folderName, message } from "../text";
 import { About } from "./About";
 import { approvalOf, optionOf } from "./approval";
@@ -19,13 +20,20 @@ import { Quote } from "./Quote";
 import { TreePanel } from "./TreePanel";
 import { Turns } from "./Turns";
 import { useInfo } from "./useInfo";
+import { placeOf } from "./touched";
 import { useSession } from "./useSession";
+import { WorkFolder } from "./WorkFolder";
 
 /** What of Pi's thinking levels is shown */
 const LEVELS: Record<string, string> = { off: "끔", minimal: "최소", low: "낮음", medium: "보통", high: "높음", xhigh: "매우 높음", max: "최대" };
 
-/** Stops the command the user runs with `!`; undefined for who may only look. */
-const StopBash = createContext<(() => void) | undefined>(undefined);
+/** What a tool's card can do; neither is there for who may only look. */
+const CardWork = createContext<{
+  /** Stops the command the user runs with `!` */
+  stopBash?: () => void;
+  /** Shows the file of a tool's arguments */
+  openFile?: (args: unknown) => void;
+}>({});
 
 export function Chat(props: {
   host: string;
@@ -47,6 +55,8 @@ export function Chat(props: {
   onChanged: () => void;
   /** To another computer, as a file */
   onMove: (sessionFile: string) => void;
+  /** Shows the files of a folder */
+  onFiles: (folder: string) => void;
   onBack: () => void;
 }) {
   const { host, session } = props;
@@ -58,7 +68,7 @@ export function Chat(props: {
   known.current = props.summary ?? known.current ?? state?.session;
   const { cwd = "", sessionFile: file, title } = known.current ?? {};
   const { info, refresh, rereadModels } = useInfo(host, session, `${chat.running} ${snapshots} ${state?.online}`);
-  const [panel, setPanel] = useState<"model" | "tree" | "name" | "events" | "about">();
+  const [panel, setPanel] = useState<"model" | "tree" | "name" | "events" | "about" | "folder">();
   const [fill, setFill] = useState<{ text: string; quote?: boolean }>();
   const [finding, setFinding] = useState(false);
   /** Typed after /model */
@@ -180,12 +190,15 @@ export function Chat(props: {
 
   const outside = !!props.summary?.outside && !ended;
   const shut = ended || readOnly;
+  const [opened, setOpened] = useState("");
+  const cardWork = useMemo(() => ({ stopBash: shut ? undefined : stopBash, openFile: viewer ? undefined : (args: unknown) => setOpened(placeOf(args, cwd) ?? "") }), [shut, stopBash, viewer, cwd]);
   const items: MenuItem[] = [
     { label: "대화에서 찾기", run: () => setFinding(true) },
     { label: "대화 정보", run: () => setPanel("about"), disabled: ended },
     ...(viewer
       ? []
       : [
+          { label: "작업 폴더", run: () => setPanel("folder"), disabled: !cwd },
           { label: "이름 바꾸기", run: () => setPanel("name"), disabled: shut },
           { label: "대화의 갈래", run: () => setPanel("tree"), disabled: shut },
           { label: "컨텍스트 요약하기", run: () => void compact(), disabled: shut || chat.running },
@@ -237,11 +250,11 @@ export function Chat(props: {
           }}
         >
           <div className="column" role="log" aria-label="대화 내용">
-            <StopBash.Provider value={shut ? undefined : stopBash}>
+            <CardWork.Provider value={cardWork}>
               {chat.items.map((item) => (
                 <Item key={item.key} item={item} />
               ))}
-            </StopBash.Provider>
+            </CardWork.Provider>
             {loaded && chat.items.length === 0 && <p className="hint">무엇을 할지 적어 보세요.</p>}
             {!loaded && !state?.problem && !ended && <p className="hint">불러오는 중…</p>}
             {[...chat.queue.steering, ...chat.queue.followUp].map((text, i) => (
@@ -386,6 +399,23 @@ export function Chat(props: {
           onLogin={() => {
             setPanel(undefined);
             props.onLogin();
+          }}
+          onClose={() => setPanel(undefined)}
+        />
+      )}
+      {opened && (
+        <Modal label="파일" className="wide-box manage" onClose={() => setOpened("")}>
+          <TextEditor host={host} path={opened} own onSaved={() => {}} onClose={() => setOpened("")} />
+        </Modal>
+      )}
+      {panel === "folder" && (
+        <WorkFolder
+          host={host}
+          cwd={cwd}
+          items={chat.items}
+          onFiles={() => {
+            setPanel(undefined);
+            props.onFiles(cwd);
           }}
           onClose={() => setPanel(undefined)}
         />
@@ -563,7 +593,8 @@ function Tool({ item }: { item: Extract<ChatItem, { kind: "tool" }> }) {
   const seconds = item.durationMs !== undefined && item.durationMs >= 1000 ? `${(item.durationMs / 1000).toFixed(1)}초` : "";
   const failed = item.status === "error" ? (item.exitCode ? `종료 코드 ${item.exitCode}` : "실패") : "";
   const own = item.toolName.startsWith("!");
-  const stopBash = useContext(StopBash);
+  const { stopBash, openFile } = useContext(CardWork);
+  const path = openFile && placeOf(item.args, "");
   return (
     <details className={`tool ${item.status}`} open={own}>
       <summary>
@@ -580,6 +611,11 @@ function Tool({ item }: { item: Extract<ChatItem, { kind: "tool" }> }) {
           </button>
         )}
       </summary>
+      {path && (
+        <button className="link" onClick={() => openFile(item.args)}>
+          파일 열기
+        </button>
+      )}
       {main === undefined && Object.keys(args).length > 0 && <pre>{JSON.stringify(args, null, 2)}</pre>}
       {typeof diff === "string" ? (
         <pre className="diff">

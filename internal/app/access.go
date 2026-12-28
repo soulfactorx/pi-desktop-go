@@ -41,7 +41,13 @@ func (a *App) SetAccess(on bool) error {
 	if a.door == nil {
 		return errNoDoor
 	}
-	return a.door.SetAccess(on)
+	err := a.door.SetAccess(on)
+	what := "다른 기기에서 접속 끄기"
+	if on {
+		what = "다른 기기에서 접속 켜기"
+	}
+	note("local", what, "", err)
+	return err
 }
 
 func (a *App) NewPassword(viewer bool) (string, error) {
