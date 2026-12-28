@@ -343,6 +343,11 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .carried { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: var(--raised); border-radius: 10px; padding: 8px 12px; }
 .whole { max-width: 100%; max-height: 70vh; object-fit: contain; margin: 0 auto; }
 
+.playground textarea { min-height: 160px; }
+.playground .terminal { height: 260px; }
+.guess { align-self: flex-start; max-width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; background: none; border: 1px dashed var(--line); color: var(--soft); }
+.guess::before { content: "↳ "; }
+
 /* Mate */
 .entry > button.plain { display: flex; justify-content: space-between; }
 .entry .mark { color: var(--accent); font-size: 12px; }

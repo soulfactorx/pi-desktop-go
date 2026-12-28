@@ -10,19 +10,19 @@ const SOURCES: Record<UsageSource, string> = { chat: "대화", schedule: "예약
 const tokens = (t: UsageTotals) => t.input + t.output + t.cacheRead + t.cacheWrite;
 const dollars = (n: number) => (n > 0 && n < 0.01 ? "$0.01 미만" : `$${n.toFixed(2)}`);
 
-/** What the agent's conversations and its own work used, or Mate's. */
-export function Usage({ host, of }: { host: string; of?: "agent" | "mate" }) {
-  const { call, run, problem, busy } = useAgent(host, of);
+/** What the agent's conversations and its own work used, or Mate's, or Pi's conversations. */
+export function Usage({ host, of }: { host: string; of?: "agent" | "mate" | "pi" }) {
+  const { call, run, problem, busy } = useAgent(host, of === "pi" ? "agent" : of);
   const [range, setRange] = useState<UsageRange>("7d");
   const [summary, setSummary] = useState<UsageSummary>();
   useEffect(() => {
     let here = true;
     void run(async () => {
-      const s = await call<UsageSummary>("usageSummary", range);
+      const s = await call<UsageSummary>(of === "pi" ? "piUsage" : "usageSummary", range);
       if (here) setSummary(s);
     });
     return () => void (here = false);
-  }, [run, call, range]);
+  }, [run, call, range, of]);
   return (
     <div className="page">
       <select aria-label="기간" value={range} onChange={(e) => setRange(e.target.value as UsageRange)}>
@@ -47,7 +47,7 @@ export function Usage({ host, of }: { host: string; of?: "agent" | "mate" }) {
             <dd>{dollars(summary.total.cost)} (Pi가 아는 가격으로 계산. 구독은 따로 내지 않습니다)</dd>
           </dl>
           <Table title="모델" rows={summary.models.map((m) => [m.name, m])} />
-          <Table title="쓰인 곳" rows={summary.sources.map((s) => [SOURCES[s.source] ?? s.source, s])} />
+          {of !== "pi" && <Table title="쓰인 곳" rows={summary.sources.map((s) => [SOURCES[s.source] ?? s.source, s])} />}
           <Table title="때" rows={summary.buckets.filter((b) => b.calls > 0).map((b) => [b.label, b])} />
         </>
       )}

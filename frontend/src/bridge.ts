@@ -269,8 +269,8 @@ export interface ProjectTrust {
 export interface Terminal {
   id: string;
   cwd: string;
-  /** pi is Pi's own screen; install and update do that to Pi, package to what is added to it */
-  kind: "shell" | "pi" | "install" | "update" | "package";
+  /** pi is Pi's own screen; install and update do that to Pi, package to what is added to it; script runs one of the user's (Playground.tsx) */
+  kind: "shell" | "pi" | "install" | "update" | "package" | "script";
   ended: boolean;
 }
 
@@ -334,7 +334,15 @@ export const removeHost = (name: string) => call<void>("RemoveHost", name);
 export const reconnect = (host: string) => call<void>("Reconnect", host);
 
 /** The version that runs, and a newer one that waits to be started. */
-export const updateStatus = () => call<{ version: string; ready?: string }>("UpdateStatus");
+export interface UpdateStatus {
+  version: string;
+  /** Fetched, and waits to be started */
+  ready?: string;
+  /** For the user to fetch, from the page */
+  newer?: string;
+  page?: string;
+}
+export const updateStatus = () => call<UpdateStatus>("UpdateStatus");
 export const applyUpdate = () => call<void>("ApplyUpdate");
 export const hostLog = (host: string) => call<string>("HostLog", host);
 export const piStatus = (host: string) => call<PiStatus>("PiStatus", host);
@@ -533,6 +541,11 @@ export interface Folder {
 export const folder = (host: string, cwd: string) => call<Folder>("Folder", host, cwd);
 export const folderDiff = (host: string, cwd: string, path: string) => call<string>("FolderDiff", host, cwd, path);
 export const folderOwn = (host: string, cwd: string, own: boolean) => call<void>("FolderOwn", host, cwd, own);
+
+/** A guess at what the user writes next; empty when there is none */
+export const nextPrompt = (host: string, talk: string, model?: string) => call<string>("NextPrompt", host, { talk, model });
+/** The files under some folders that changed since it was asked last with the same id */
+export const lookAgain = (host: string, id: string, roots: string[]) => call<string[]>("LookAgain", host, { id, roots });
 
 export interface Activity {
   at: number;

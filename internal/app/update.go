@@ -15,6 +15,9 @@ type UpdateStatus struct {
 	Version string `json:"version"`
 	// Ready is a newer one that was fetched and waits to be started.
 	Ready string `json:"ready,omitempty"`
+	// Newer is one for the user to fetch from Page.
+	Newer string `json:"newer,omitempty"`
+	Page  string `json:"page,omitempty"`
 }
 
 // SetUpdater lets pages see and start the updates of u.
@@ -23,7 +26,7 @@ func SetUpdater(a *App, u *update.Updater) { a.updater = u }
 func (a *App) UpdateStatus() UpdateStatus {
 	s := UpdateStatus{Version: update.Version}
 	if a.updater != nil {
-		s.Ready = a.updater.Ready()
+		s.Ready, s.Newer, s.Page = a.updater.Ready(), a.updater.Newer(), update.Releases()+"/latest"
 	}
 	return s
 }

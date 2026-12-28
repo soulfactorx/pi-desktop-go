@@ -24,6 +24,10 @@ go run ./cmd/build -os windows -arch amd64  # Windows용은 어디서나 빌드�
 
 [pi-desktop-windows-amd64.exe](https://github.com/soulfactorx/pi-desktop-go/releases/latest/download/pi-desktop-windows-amd64.exe)를 받아 문서 폴더처럼 쓸 수 있는 곳에 두고 실행합니다. 설치 과정은 없습니다. 서명한 프로그램이 아니어서 처음에는 “Windows의 PC 보호” 창이 나올 수 있습니다. 그때는 **추가 정보**, **실행**을 누르세요. 새 버전은 앱이 스스로 받고, **업데이트**를 누르면 바뀝니다.
 
+### macOS
+
+[pi-desktop-macos.dmg](https://github.com/soulfactorx/pi-desktop-go/releases/latest/download/pi-desktop-macos.dmg)를 열어 **Pi Desktop**을 응용 프로그램 폴더로 끕니다. macOS 12 이상이고, Apple 칩과 Intel에서 모두 돕니다. Apple에 등록한 프로그램이 아니어서 처음에는 열리지 않습니다. 한 번 연 뒤 **시스템 설정 › 개인정보 보호 및 보안**에서 **그래도 열기**를 누르세요. 새 버전이 나오면 화면에서 알리고, 받아서 바꾸는 것은 직접 합니다.
+
 ### Linux
 
 Ubuntu 24.04, Fedora 40, Arch(CachyOS)처럼 GTK 4.14 이상과 WebKitGTK 6.0이 있는 x86-64 리눅스에서 씁니다. Arch 계열은 `sudo pacman -S --needed gtk4 webkitgtk-6.0`, Ubuntu는 `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`로 갖춥니다.
@@ -62,6 +66,8 @@ pi-desktop-server
 - 답에서 글을 고르면 그 부분을 인용해 묻거나 복사합니다. 이미지는 누르면 크게 보입니다.
 - 지난 대화의 **⋯**에서 이름을 바꾸고, 보관하고, 휴지통으로 옮깁니다. **보관**은 이 앱의 목록에서만 숨깁니다. **휴지통**의 대화는 비울 때까지 되살릴 수 있습니다.
 - 터미널의 Pi가 열어 둔 대화에 이어 쓰면 알리고, 다시 읽을지 묻습니다.
+- 이미지, 동영상, 글 파일을 붙입니다. 모델은 동영상을 받지 않으므로 장면 6개를 이미지로 보냅니다.
+- **⋯ › 다음 말 제안**을 켜면 답이 끝날 때 이어서 할 말을 짐작해 보입니다. 모델을 한 번 더 부르므로 처음에는 꺼져 있습니다.
 - **화면 모양**에서 밝기, 색, 글자 크기를 고릅니다. 기기마다 따로 기억합니다.
 
 ## 파일과 작업 폴더
@@ -71,6 +77,12 @@ pi-desktop-server
 - 위에 있는 폴더의 `.pi`에 든 스킬, 프롬프트, 확장도 아래 폴더의 대화에서 쓸 수 있습니다. 믿는다고 한 폴더의 것만 쓰고, **작업 폴더**에서 끌 수 있습니다. 홈 폴더 위로는 올라가지 않습니다.
 - **Pi 관리 › 둘러보기**에서 GitHub 공개 저장소의 스킬과 프롬프트를 하나씩 가져옵니다. 본 커밋 그대로 받고, 나중에 업데이트를 확인합니다.
 - **활동**에서 연결한 모든 컴퓨터의 열린 대화와, 이 앱으로 설치하고 지우고 설정한 기록을 봅니다. 기록은 이 기기의 `activity.jsonl`에만 있습니다.
+
+## 확장 만들기
+
+- 대화의 **⋯ › 확장 개발 모드**를 켜면 확장 파일을 저장할 때마다 그 대화가 다시 읽습니다. 작업 중이면 끝난 뒤에 읽습니다.
+- **Pi 관리 › SDK 실험**에서 설치된 Pi의 SDK로 짧은 JavaScript를 돌려 봅니다.
+- **Pi 관리 › 확장·스킬 › 내 패키지 만들기**로 만든 것을 `~/pi-packages`에 묶어 나눕니다.
 
 ## 다른 컴퓨터의 Pi 쓰기
 

@@ -2,6 +2,7 @@ package hostd
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	_ "embed"
@@ -93,7 +94,7 @@ func callAgent(p protocol.AgentCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd.Env = append(cmd.Env, "PI_DESKTOP_AGENT_HOME="+agentHome())
+	cmd.Env = append(cmd.Env, "PI_DESKTOP_AGENT_HOME="+agentHome(), "PI_DESKTOP_SESSIONS="+cmp.Or(sessionsDir(""), filepath.Join(agentDir(), "sessions")))
 	cmd.Stdin = bytes.NewReader(p.Args)
 	return answerOf(cmd)
 }

@@ -36,3 +36,26 @@ export async function readPicture(file: File): Promise<Picture> {
   });
   return { mimeType: blob.type, data: url.slice(url.indexOf(",") + 1) };
 }
+
+const VIDEO = /\.(mp4|m4v|webm|mov|mkv|ogv|avi|3gp)$/i;
+const LARGEST_TEXT = 200_000;
+
+export function kindOf(file: { type: string; name: string }): "image" | "video" | "text" {
+  if (file.type.startsWith("video/") || VIDEO.test(file.name)) return "video";
+  return file.type.startsWith("image/") ? "image" : "text";
+}
+
+/** What is in a text file, to be sent as a part of the message. */
+export async function quoteFile(file: File): Promise<string> {
+  if (file.size > LARGEST_TEXT) throw new Error(`${file.name}: 200KB보다 큰 글 파일은 “파일”에서 작업 폴더에 올린 뒤 @로 가리키세요`);
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+  } catch {
+    text = "\0";
+  }
+  if (text.includes("\0")) throw new Error(`${file.name}: 글 파일이 아닙니다. “파일”에서 작업 폴더에 올린 뒤 @로 가리키세요`);
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
+  const fence = "`".repeat(longest + 1);
+  return `${file.name}:\n${fence}\n${text.replace(/\n$/, "")}\n${fence}`;
+}

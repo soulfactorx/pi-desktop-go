@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import * as bridge from "./bridge";
 import type { PiStatus, Resource, ResourceKind, ResourceList } from "./bridge";
 import { AskText } from "./dialogs";
+import { NewPackage } from "./NewPackage";
 import { FolderSelect } from "./FolderSelect";
 import { inFolder } from "./json";
 import { TextEditor } from "./TextEditor";
@@ -48,6 +49,8 @@ export function Resources(props: { host: string; status: PiStatus; folders: stri
   const [removing, setRemoving] = useState("");
   const [naming, setNaming] = useState<ResourceKind>();
   const [adding, setAdding] = useState(false);
+  /** Where ~ is, once a package is to be made there */
+  const [packing, setPacking] = useState("");
   const [editing, setEditing] = useState<{ path: string; first?: string }>();
   const [changed, setChanged] = useState(false);
 
@@ -85,6 +88,17 @@ export function Resources(props: { host: string; status: PiStatus; folders: stri
           void load();
         }}
         onClose={() => setEditing(undefined)}
+      />
+    );
+
+  if (packing)
+    return (
+      <NewPackage
+        host={host}
+        home={packing}
+        mine={list?.items.filter((r) => !r.builtin && !r.package) ?? []}
+        onInstall={(dir) => onPackage(["install", dir], "")}
+        onClose={() => setPacking("")}
       />
     );
 
@@ -167,6 +181,16 @@ export function Resources(props: { host: string; status: PiStatus; folders: stri
             <div className="buttons">
               <button onClick={props.onMarket}>둘러보기</button>
               <button onClick={() => setAdding(true)}>주소로 설치</button>
+              <button
+                onClick={() =>
+                  void bridge.files(host, "").then(
+                    (f) => setPacking(f.home),
+                    (e) => setProblem(message(e)),
+                  )
+                }
+              >
+                내 패키지 만들기
+              </button>
               {list.packages.length > 0 && <button onClick={() => onPackage(["update", "--extensions"], folder)}>모두 업데이트</button>}
             </div>
           </section>

@@ -106,3 +106,19 @@ func TestUpdate(t *testing.T) {
 		t.Fatalf("%s / %s", now, old)
 	}
 }
+
+func TestTells(t *testing.T) {
+	Version = "0.1.5"
+	defer func() { Version = "dev" }()
+	files := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/latest/download/pi-desktop-macos.json" {
+			t.Errorf("asked for %s", r.URL)
+		}
+		w.Write([]byte(`{"version":"0.1.6"}`))
+	}))
+	defer files.Close()
+	u := &Updater{name: "pi-desktop", base: files.URL, client: files.Client(), tells: true}
+	if err := u.Check(t.Context()); err != nil || u.Newer() != "0.1.6" || u.Ready() != "" {
+		t.Fatal(err, u.Newer(), u.Ready())
+	}
+}

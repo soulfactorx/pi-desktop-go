@@ -210,11 +210,52 @@ jobs:
           sudo systemctl start ssh
           docker run --rm --privileged --network host -v "$PWD/t:/t:ro" termux/termux-docker:aarch64 bash /t/test.sh /t
 
+  # The app for macOS, for both of its processors, opened from its disk image:
+  # that the daemon was started says that the window came and its page works.
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: |
+          mkdir -p t
+          go run ./cmd/build -os darwin -arch arm64 -version "$VERSION" && mv build/bin/pi-desktop t/arm64
+          go run ./cmd/build -no-ui -os darwin -arch amd64 -version "$VERSION" && mv build/bin/pi-desktop t/amd64
+          scripts/pack-mac.sh "$VERSION" t/arm64 t/amd64 t/release
+          cp internal/hostbin/bin/others.json t/release/hosts.json
+        env:
+          VERSION: 0.1.${{ github.run_number }}
+      - name: Open it
+        run: |
+          hdiutil attach -quiet -mountpoint "$PWD/t/image" t/release/pi-desktop-macos.dmg
+          cp -R "t/image/Pi Desktop.app" t/ && hdiutil detach -quiet t/image
+          test "$("t/Pi Desktop.app/Contents/MacOS/pi-desktop" -check)" = "0.1.${{ github.run_number }}"
+          open "t/Pi Desktop.app"
+          for i in $(seq 60); do
+            [ -e ~/.pi-desktop-go/pi/run/agentd.token ] && break
+            sleep 1
+          done
+          ls ~/.pi-desktop-go/pi/run/agentd.token
+          sleep 5 && pgrep -x pi-desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: t/release
+          retention-days: 7
+
   # Every state of main that passed becomes a release, which the servers out
   # there fetch and start by themselves (internal/update).
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, termux, linux, windows]
+    needs: [check, termux, linux, windows, macos]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -228,8 +269,14 @@ jobs:
         run: |
           # The app knows the daemons by their digests: both builds made the same.
           for f in built/release/pi-desktop-host-*; do cmp "$f" "built/release-linux/$(basename "$f")"; done
+          # Those are what the app for macOS sets up over SSH, too.
+          for f in built/release/pi-desktop-host-*.gz; do
+            name=$(basename "$f" .gz)
+            test "$(gunzip -c "$f" | sha256sum | cut -d' ' -f1)" = "$(jq -r --arg s "${name#pi-desktop-host-}" '.[$s]' built/release-macos/hosts.json)"
+          done
+          rm built/release-macos/hosts.json
           # Two copies, because one cp refuses the daemons that are in both folders.
-          mkdir release && cp built/release/* release/ && cp built/release-linux/* release/
+          mkdir release && cp built/release/* release/ && cp built/release-linux/* release/ && cp built/release-macos/* release/
           if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
             echo "main has moved on: its own run releases it"
             exit 0
