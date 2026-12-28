@@ -4,7 +4,7 @@ import { message } from "../text";
 import { touch } from "../touch";
 import { APP_COMMANDS, completionAt, filePicks, fileText, findCommands, leavesText, type Completion } from "./input";
 import { MAX_PICTURES, readPicture, type Picture } from "./images";
-import { withQuote } from "./quote";
+import { withQuote } from "./quoting";
 import type { PiCommand } from "./useInfo";
 
 const LISTED = 50;

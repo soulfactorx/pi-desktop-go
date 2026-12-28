@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { findRanges, paint, type FindOptions } from "./find";
+import { findRanges, paint, type FindOptions } from "./search";
 
 const OPTIONS = "pi-desktop.find";
 

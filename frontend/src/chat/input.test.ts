@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { matches, timeAgo } from "../text";
 import { completionAt, filePicks, fileText, findCommands, parse } from "./input";
-import { withQuote } from "./quote";
+import { withQuote } from "./quoting";
 import { groupModels } from "./models";
 
 test("what a text asks for", () => {
