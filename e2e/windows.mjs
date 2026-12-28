@@ -29,12 +29,12 @@ async function until(what, test) {
   throw new Error(`not so: ${what}`);
 }
 /** What is on the screen, frame of the window and all */
-const screen = (name) =>
-  execFileSync("powershell", [
-    "-NoProfile",
-    "-Command",
-    `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${join(screens, name)}')`,
-  ]);
+const shell = (command) => execFileSync("powershell", ["-NoProfile", "-Command", command], { encoding: "utf8" });
+function screen(name) {
+  const file = join(screens, name);
+  // In the log too, small, for who can't fetch the artifact.
+  console.log(`screen ${name}`, shell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${file}'); $w=[int]($s.Width*0.7); $h=[int]($s.Height*0.7); $m=New-Object IO.MemoryStream; (New-Object Drawing.Bitmap $b,$w,$h).Save($m,[Drawing.Imaging.ImageFormat]::Jpeg); [Convert]::ToBase64String($m.ToArray())`).trim());
+}
 const running = () => execFileSync("tasklist", ["/FI", "IMAGENAME eq pi-desktop.exe", "/FO", "CSV", "/NH"], { encoding: "utf8" });
 
 const log = [];
@@ -45,7 +45,7 @@ const app = spawn(program, {
     PI_CODING_AGENT_DIR: join(home, "agent"),
     PI_DESKTOP_PI_CLI: resolve("e2e/pi/cli.mjs"),
     PI_DESKTOP_GO_RELEASES: "http://127.0.0.1:18082",
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222",
+    PI_DESKTOP_GO_BROWSER_ARGS: "--remote-debugging-port=9222",
   },
 });
 for (const out of [app.stdout, app.stderr]) out.on("data", (b) => log.push(String(b)));
@@ -67,6 +67,14 @@ try {
   await p.getByLabel("메시지", { exact: true }).press("Enter");
   await p.getByRole("log").getByText("메아리: 안녕").waitFor();
   console.log("ok: it talks with Pi");
+  // Nobody looks at the window: Windows shows a notice.
+  shell("(New-Object -ComObject Shell.Application).MinimizeAll()");
+  await wait(2000);
+  await p.getByLabel("메시지", { exact: true }).fill("알려 줘");
+  await p.getByLabel("메시지", { exact: true }).press("Enter");
+  await until("a notice", () => Number(shell("[void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]; @([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('Pi Desktop')).Count")) > 0);
+  shell("(New-Object -ComObject Shell.Application).UndoMinimizeALL()");
+  await wait(2000);
   await p.getByRole("button", { name: "업데이트", exact: true }).waitFor({ timeout: 60_000 });
   screen("before.png");
   await p.getByRole("button", { name: "업데이트", exact: true }).click();
