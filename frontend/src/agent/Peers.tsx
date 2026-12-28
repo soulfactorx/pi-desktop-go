@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AgentCard, CardDraft, NetworkState, PeerPolicy, PeerSettings } from "../../../agentkit/kit/src/network-types";
+import * as bridge from "../bridge";
 import { FolderPicker } from "../FolderPicker";
 import { Problem, Sure } from "./parts";
 import { useAgent, when } from "./useAgent";
@@ -37,7 +38,24 @@ export function Peers({ host }: { host: string }) {
     return () => clearInterval(timer);
   }, [waiting, load]);
 
-  if (card) return <Card card={card} problem={problem} busy={busy} onSave={(c) => void change("saveCard", c).then((ok) => ok && setCard(undefined))} onClose={() => setCard(undefined)} />;
+  if (card)
+    return (
+      <Card
+        card={card}
+        problem={problem}
+        busy={busy}
+        onDraft={async (c) => {
+          let draft: Partial<CardDraft> | undefined;
+          await run(async () => {
+            const named = (await bridge.history(host, "agent").catch(() => [])).flatMap((s) => (s.name ? [s.name] : []));
+            draft = await call<Partial<CardDraft>>("suggestCard", c, named);
+          });
+          return draft;
+        }}
+        onSave={(c) => void change("saveCard", c).then((ok) => ok && setCard(undefined))}
+        onClose={() => setCard(undefined)}
+      />
+    );
   if (!state)
     return (
       <div className="page">
@@ -169,7 +187,12 @@ export function Peers({ host }: { host: string }) {
                 <small>{p.address}</small>
                 {p.description && <small>{p.description}</small>}
                 <label className="check">
-                  <input type="checkbox" disabled={busy} checked={p.policy.question === "auto"} onChange={(e) => allow({ question: e.target.checked ? "auto" : "deny" })} />
+                  <input
+                    type="checkbox"
+                    disabled={busy}
+                    checked={p.policy.question === "auto"}
+                    onChange={(e) => allow({ question: e.target.checked ? "auto" : "deny" })}
+                  />
                   <span>질문에 답하기 (하루 {p.policy.dailyLimit}개까지)</span>
                 </label>
                 <label className="check">
@@ -213,23 +236,39 @@ export function Peers({ host }: { host: string }) {
   );
 }
 
+const inLines = (skills: CardDraft["skills"]) => skills.map((s) => (s.description ? `${s.name}: ${s.description}` : s.name)).join("\n");
+
 /** How this agent introduces itself: "name: what it is" in each line. */
-function Card(props: { card: CardDraft; problem: string; busy: boolean; onSave: (card: CardDraft) => void; onClose: () => void }) {
+function Card(props: {
+  card: CardDraft;
+  problem: string;
+  busy: boolean;
+  onDraft: (card: CardDraft) => Promise<Partial<CardDraft> | undefined>;
+  onSave: (card: CardDraft) => void;
+  onClose: () => void;
+}) {
   const [name, setName] = useState(props.card.name);
   const [description, setDescription] = useState(props.card.description);
-  const [skills, setSkills] = useState(props.card.skills.map((s) => (s.description ? `${s.name}: ${s.description}` : s.name)).join("\n"));
-  const save = () =>
-    props.onSave({
-      name,
-      description,
-      skills: skills
-        .split("\n")
-        .filter((l) => l.trim())
-        .map((line) => {
-          const [skill = "", ...rest] = line.split(":");
-          return { id: props.card.skills.find((s) => s.name === skill.trim())?.id ?? "", name: skill.trim(), description: rest.join(":").trim() };
-        }),
-    });
+  const [skills, setSkills] = useState(inLines(props.card.skills));
+  const [drafting, setDrafting] = useState(false);
+  const written = (): CardDraft => ({
+    name,
+    description,
+    skills: skills
+      .split("\n")
+      .filter((l) => l.trim())
+      .map((line) => {
+        const [skill = "", ...rest] = line.split(":");
+        return { id: props.card.skills.find((s) => s.name === skill.trim())?.id ?? "", name: skill.trim(), description: rest.join(":").trim() };
+      }),
+  });
+  const draft = async () => {
+    setDrafting(true);
+    const made = await props.onDraft(written());
+    setDrafting(false);
+    if (made?.description) setDescription(made.description);
+    if (made?.skills?.length) setSkills(inLines(made.skills));
+  };
   return (
     <div className="page editor">
       <p className="hint">연결하기 전의 상대에게도 보입니다.</p>
@@ -241,11 +280,20 @@ function Card(props: { card: CardDraft; problem: string; busy: boolean; onSave: 
         소개
         <input value={description} onChange={(e) => setDescription(e.target.value)} />
       </label>
-      <textarea aria-label="잘하는 것" placeholder={"잘하는 것을 한 줄에 하나씩\n빌드 오류 찾기: Maven과 Gradle"} value={skills} onChange={(e) => setSkills(e.target.value)} />
+      <textarea
+        aria-label="잘하는 것"
+        placeholder={"잘하는 것을 한 줄에 하나씩\n빌드 오류 찾기: Maven과 Gradle"}
+        value={skills}
+        onChange={(e) => setSkills(e.target.value)}
+      />
+      <p className="hint">초안은 지식의 제목·태그와 대화 이름만 모델에 보내 만듭니다. 저장하기 전에는 아무에게도 보이지 않습니다.</p>
       <Problem text={props.problem} />
       <div className="actions">
+        <button disabled={props.busy} onClick={() => void draft()}>
+          {drafting ? "만드는 중…" : "지식으로 초안 만들기"}
+        </button>
         <button onClick={props.onClose}>닫기</button>
-        <button className="primary" disabled={props.busy || !name.trim()} onClick={save}>
+        <button className="primary" disabled={props.busy || !name.trim()} onClick={() => props.onSave(written())}>
           저장
         </button>
       </div>
