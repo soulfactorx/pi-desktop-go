@@ -251,13 +251,14 @@ func (a *App) Sessions(host string) ([]protocol.SessionSummary, error) {
 type OpenRequest struct {
 	Cwd         string `json:"cwd"`
 	SessionFile string `json:"sessionFile"`
-	Trust       string `json:"trust"` // yes, no, or "" for Pi's own rule
-	Space       string `json:"space"` // agent, or "" for Pi as it is
+	ForkFrom    string `json:"forkFrom"` // a conversation's file to go on with in Cwd, as a new one
+	Trust       string `json:"trust"`    // yes, no, or "" for Pi's own rule
+	Space       string `json:"space"`    // agent, or "" for Pi as it is
 }
 
 func (a *App) OpenSession(host string, r OpenRequest) (protocol.SessionSummary, error) {
 	v, err := ask[protocol.OpenResult](a, host, protocol.SessionOpen,
-		protocol.OpenParams{Cwd: r.Cwd, SessionFile: r.SessionFile, Trust: r.Trust, Space: r.Space}, 0)
+		protocol.OpenParams{Cwd: r.Cwd, SessionFile: r.SessionFile, ForkFrom: r.ForkFrom, Trust: r.Trust, Space: r.Space}, 0)
 	if err == nil && v.Session.Space != r.Space {
 		// A daemon from before the agent opened a Pi that asks for nothing.
 		if err := a.CloseSession(host, v.Session.SessionID); err != nil {

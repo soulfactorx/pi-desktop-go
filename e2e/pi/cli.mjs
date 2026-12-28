@@ -23,6 +23,12 @@ if (process.argv.includes("-p")) {
   process.exit(0);
 }
 
+if (!process.argv.includes("--mode")) {
+  console.log(`Pi 화면: ${process.argv.includes("--session") ? "이어진 대화" : "새 대화"}`);
+  await new Promise((r) => setTimeout(r, 60_000));
+  process.exit(0);
+}
+
 const out = (record) => process.stdout.write(JSON.stringify(record) + "\n");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const messages = [];
@@ -38,8 +44,9 @@ const argument = (flag) => process.argv[process.argv.indexOf(flag) + 1];
 // Conversations are kept as Pi keeps them, so that the app's list has them.
 const dir = join(process.env.PI_CODING_AGENT_DIR ?? "/fake", "sessions", `--${process.cwd().replace(/^\//, "").replace(/\//g, "-")}--`);
 let file = process.argv.includes("--session") ? argument("--session") : join(dir, `${process.pid}.jsonl`);
-if (existsSync(file)) {
-  for (const line of readFileSync(file, "utf8").trim().split("\n").slice(1)) {
+const source = process.argv.includes("--fork") ? argument("--fork") : file;
+if (existsSync(source)) {
+  for (const line of readFileSync(source, "utf8").trim().split("\n").slice(1)) {
     const entry = JSON.parse(line);
     if (entry.type === "message") messages.push(entry.message);
     if (entry.type === "session_info") name = entry.name;

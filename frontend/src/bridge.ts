@@ -366,7 +366,7 @@ export const readLogin = (host: string, id: string, after: number) =>
 export const answerLogin = (host: string, id: string, question: number, value: string) => call<void>("AnswerLogin", host, id, question, value);
 export const cancelLogin = (host: string, id: string) => call<void>("CancelLogin", host, id);
 export const sessions = (host: string) => call<SessionSummary[]>("Sessions", host);
-export const openSession = (host: string, request: { cwd: string; sessionFile?: string; trust?: string; space: Space }) =>
+export const openSession = (host: string, request: { cwd: string; sessionFile?: string; forkFrom?: string; trust?: string; space: Space }) =>
   call<SessionSummary>("OpenSession", host, request);
 export const closeSession = (host: string, session: string) => call<void>("CloseSession", host, session);
 export const claimWriter = (host: string, session: string) => call<void>("ClaimWriter", host, session);

@@ -823,6 +823,39 @@ test("SDK로 코드를 돌리고, 글 파일을 붙이고, 확장을 저장하�
   await expect(log(page)).toContainText("메아리: /desktop:reload");
 });
 
+test("대화를 다른 폴더와 터미널의 Pi에서 이어 간다", async ({ page }) => {
+  const there = join(home, "there");
+  mkdirSync(there);
+  await openFolder(page);
+  await say(page, "옮길 말");
+  await settled(page);
+
+  await menu(page, "다른 폴더에서 이어 가기");
+  await page.getByLabel("폴더 경로").fill(there);
+  await page.getByRole("button", { name: "이 폴더 열기" }).click();
+  await expect(page.locator(".chat .path")).toHaveText(there);
+  await expect(log(page)).toContainText("옮길 말");
+
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(page.locator(".chat .path")).not.toHaveText(there);
+  await page.keyboard.press("F2");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  const edge = page.getByRole("separator", { name: "목록 너비" });
+  await edge.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(edge).toHaveAttribute("aria-valuenow", "270");
+
+  await page.locator(".entry", { hasText: "there" }).getByRole("button").first().click();
+  await expect(page.locator(".chat .path")).toHaveText(there);
+  await say(page, "더 할 말");
+  await settled(page);
+  await menu(page, "터미널의 Pi로 이어 가기");
+  await expect(page.locator(".terminals")).toContainText("이어진 대화");
+  await expect(page.locator(".entry", { hasText: "there" }).getByLabel("대화 닫기")).toHaveCount(0);
+});
+
 test("SSH로 다른 컴퓨터의 Pi를 쓰고, 연결이 끊겨도 빠짐없이 이어진다", async ({ page }) => {
   test.skip(process.platform === "win32");
   // The other computer is another home on this one, and this its ssh.

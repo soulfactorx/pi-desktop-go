@@ -57,6 +57,10 @@ export function Chat(props: {
   onChanged: () => void;
   /** To another computer, as a file */
   onMove: (sessionFile: string) => void;
+  /** Goes on with this conversation's file in another folder */
+  onElsewhere: (sessionFile: string) => void;
+  /** Goes on with it in Pi's own screen */
+  onToTerminal?: () => void;
   /** Shows the files of a folder */
   onFiles: (folder: string) => void;
   onBack: () => void;
@@ -212,8 +216,10 @@ export function Chat(props: {
           { label: "HTML로 저장", run: () => void run(savePage()), disabled: ended || saving || chat.items.length === 0 },
           { label: "대화 복제", run: () => void run(clone()), disabled: shut || chat.running || chat.items.length === 0 },
           { label: "같은 폴더에서 새 대화", run: () => void props.onOpen(cwd), disabled: !cwd },
+          { label: "다른 폴더에서 이어 가기", run: () => props.onElsewhere(file!), disabled: !file || chat.running || chat.items.length === 0 },
           { label: "이 폴더에서 터미널", run: () => props.onTerminal("shell", cwd), disabled: !cwd },
           { label: "Pi 화면 (터미널)", run: () => props.onTerminal("pi", cwd), disabled: !cwd },
+          ...(props.onToTerminal ? [{ label: "터미널의 Pi로 이어 가기", run: props.onToTerminal, disabled: !file || shut || chat.running || chat.items.length === 0 }] : []),
           { label: "다른 컴퓨터로 옮기기", run: () => props.onMove(file!), disabled: !file || readOnly || chat.running || chat.items.length === 0 },
           { label: "Pi 다시 시작", run: () => void run(props.onRestart(session, cwd, file)), disabled: !cwd || readOnly || chat.running },
           { label: next.on ? "다음 말 제안 끄기" : "다음 말 제안 켜기 (모델을 한 번 더 부름)", run: next.toggle },
@@ -226,6 +232,10 @@ export function Chat(props: {
   useEffect(() => () => void (offer.current = []), [offer]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.code === "F2" && !viewer && !shut && !document.querySelector(".veil") && !(e.target as Element).closest?.(".terminals")) {
+        e.preventDefault();
+        return setPanel("name");
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.code !== "KeyF") return;
       if ((e.target as Element).closest?.(".terminals, .box")) return;
       e.preventDefault();
@@ -233,7 +243,7 @@ export function Chat(props: {
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, []);
+  }, [viewer, shut]);
 
   return (
     <section className="chat">
