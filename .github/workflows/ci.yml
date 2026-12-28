@@ -160,6 +160,7 @@ jobs:
           name: older-windows
           path: t/older
       - run: npm ci --prefix e2e --no-audit --no-fund
+      - run: npm install -g --ignore-scripts --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0
       - run: node e2e/windows.mjs "$env:VERSION" t
         env:
           VERSION: 0.1.${{ github.run_number }}

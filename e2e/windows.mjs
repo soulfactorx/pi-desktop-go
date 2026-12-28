@@ -1,8 +1,8 @@
-// Tries the released program on Windows: its window opens and talks with a
-// Pi (e2e/pi), and an older one becomes the new one.
+// Tries the released program on Windows: its window opens, finds the
+// Pi that npm installed and talks with it, and an older one becomes the new one.
 //   node windows.mjs <version> <folder with older and release>
 import { execFileSync, spawn } from "node:child_process";
-import { cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -15,6 +15,12 @@ const program = join(home, "pi-desktop.exe");
 mkdirSync(screens, { recursive: true });
 mkdirSync(join(home, "work"));
 cpSync(join(dir, "older", "pi-desktop.exe"), program);
+
+// The model that Pi asks (scripts/termux/mock-llm.mjs)
+mkdirSync(join(home, "agent"));
+writeFileSync(join(home, "agent", "models.json"), '{"providers":{"mock":{"baseUrl":"http://127.0.0.1:18080/v1","api":"openai-completions","apiKey":"x","models":[{"id":"m"}]}}}');
+writeFileSync(join(home, "agent", "settings.json"), '{"defaultProvider":"mock","defaultModel":"m"}');
+spawn(process.execPath, ["scripts/termux/mock-llm.mjs"], { stdio: "ignore" });
 
 const files = createServer((q, r) => createReadStream(join(dir, "release", basename(q.url))).on("error", () => r.writeHead(404).end()).pipe(r));
 await new Promise((ok) => files.listen(18082, "127.0.0.1", ok));
@@ -43,7 +49,6 @@ const app = spawn(program, {
     ...process.env,
     PI_DESKTOP_GO_HOME: join(home, "data"),
     PI_CODING_AGENT_DIR: join(home, "agent"),
-    PI_DESKTOP_PI_CLI: resolve("e2e/pi/cli.mjs"),
     PI_DESKTOP_GO_RELEASES: "http://127.0.0.1:18082",
     PI_DESKTOP_GO_BROWSER_ARGS: "--remote-debugging-port=9222",
   },
@@ -69,7 +74,7 @@ try {
   screen("picked.png");
   await p.getByLabel("메시지", { exact: true }).fill("안녕");
   await p.getByLabel("메시지", { exact: true }).press("Enter");
-  await p.getByRole("log").getByText("메아리: 안녕").waitFor();
+  await p.getByRole("log").getByText("휴대폰에서 답합니다").first().waitFor();
   console.log("ok: it talks with Pi");
   // Nobody looks at the window: Windows shows a notice.
   shell("(New-Object -ComObject Shell.Application).MinimizeAll()");
@@ -87,7 +92,7 @@ try {
   await p.getByText(`앱 ${version}`).waitFor();
   // The daemon kept the conversation through the update.
   await p.getByRole("navigation").getByText("안녕").first().click();
-  await p.getByRole("log").getByText("메아리: 안녕").waitFor();
+  await p.getByRole("log").getByText("휴대폰에서 답합니다").first().waitFor();
   screen("after.png");
   console.log("all ok");
 } catch (e) {
