@@ -5,7 +5,7 @@ import "net/http"
 // policy is what a page may load. A conversation is written by a model, and
 // by what it read: whatever of it might get into the page as HTML can't
 // reach the App or the network with it.
-const policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+const policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; " +
 	"font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 // Page sets how the pages behave, in the window and in a browser alike.

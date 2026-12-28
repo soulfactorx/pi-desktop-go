@@ -74,6 +74,9 @@ async function say(page: Page, text: string) {
   await box.press("Enter");
 }
 
+/** Closing asks first while Pi is at work, which it still is a moment after the last word. */
+const settled = (page: Page) => expect(page.getByText("작업 중…")).toHaveCount(0);
+
 const counted = Array.from({ length: 60 }, (_, i) => `n${i}`).join(" ");
 
 test("물으면 답이 오고, Shift+Enter는 줄을 바꾼다", async ({ page }) => {
@@ -170,6 +173,7 @@ test("닫은 대화를 지난 대화에서 다시 열고, 이름을 바꾼다", 
   await page.getByLabel("대화 이름", { exact: true }).last().fill("새 이름");
   await page.getByRole("button", { name: "확인" }).click();
   await expect(nav(page).getByRole("button", { name: /새 이름/ })).toBeVisible();
+  await settled(page);
   await page.getByRole("button", { name: "대화 닫기" }).click();
   const stored = page.getByRole("region", { name: "지난 대화" }).getByRole("button", { name: /새 이름/ });
   await stored.click();
@@ -228,6 +232,7 @@ test("지난 대화의 이름을 바꾸고, 보관하고, 버렸다가 되살린
   await openFolder(page);
   await say(page, "첫 질문");
   await expect(log(page)).toContainText("메아리: 첫 질문");
+  await settled(page);
   await page.getByRole("button", { name: "대화 닫기" }).click();
   const past = page.getByRole("region", { name: "지난 대화" });
   const manage = () => page.getByRole("button", { name: "지난 대화 관리" }).click();
@@ -750,6 +755,13 @@ test("파일을 올리고, 고치고, 옮기고, 지운다", async ({ page }) =>
   await page.getByRole("button", { name: "저장" }).click();
   await expect.poll(() => readFileSync(join(work, "메모.txt"), "utf8")).toBe("둘");
   expect(existsSync(join(work, "메모.txt.bak"))).toBe(false);
+
+  const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  writeFileSync(join(work, "점.png"), Buffer.from(dot, "base64"));
+  await box.getByRole("button", { name: "이동" }).click();
+  await box.getByRole("button", { name: /^점\.png(?! 메뉴)/ }).click();
+  await expect.poll(() => page.getByRole("img", { name: "점.png" }).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1);
+  await page.getByRole("dialog", { name: "점.png" }).getByRole("button", { name: "닫기" }).click();
 
   await box.getByLabel("메모.txt 고르기").check();
   await box.getByRole("button", { name: "옮기기" }).click();
