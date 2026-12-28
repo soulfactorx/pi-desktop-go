@@ -16,6 +16,7 @@ const (
 	AuthProviders      = "auth.providers"
 	PiModelsMethod     = "pi.models"
 	ModelProbeMethod   = "models.probe"
+	DataBackupMethod   = "data.backup"
 	TextRead           = "text.read"
 	TextWrite          = "text.write"
 	Resources          = "resources.list"
@@ -452,11 +453,19 @@ type TextFile struct {
 
 // ResourceRef names an extension, skill, prompt or theme that Pi loads for a
 // folder, or with no Cwd for the user everywhere.
+// Switched with no Kind, Path is one of the user's packages, for which the
+// folder makes no choice of its own any more.
 type ResourceRef struct {
 	Cwd  string `json:"cwd,omitempty"`
 	Kind string `json:"kind,omitempty"`
 	Path string `json:"path,omitempty"`
 	On   bool   `json:"on,omitempty"`
+}
+
+// DataBackup is where a copy of Pi's own folder was put.
+type DataBackup struct {
+	Path  string `json:"path"`
+	Bytes int64  `json:"bytes"`
 }
 
 // BundleRead asks for a file or a folder as a whole; Brief leaves out what

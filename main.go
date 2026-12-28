@@ -47,6 +47,7 @@ func main() {
 	install := flag.Bool("install", false, "이 프로그램을 ~/.local/bin에 두고 메뉴에 넣는다 (Linux)")
 	version := flag.Bool("version", false, "버전을 보인다")
 	check := flag.Bool("check", false, "이 기기에서 돌 수 있는지 보고 버전을 보인다")
+	hidden := flag.Bool("hidden", false, "창을 숨긴 채로 켠다")
 	flag.Parse()
 	err := error(nil)
 	switch {
@@ -59,7 +60,7 @@ func main() {
 	case *install:
 		err = installed()
 	default:
-		err = window()
+		err = window(*hidden)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -90,12 +91,25 @@ func installed() error {
 	return err
 }
 
-func window() error {
+// starter starts this program when the user signs in, without a window.
+func starter() (desktop.Autostart, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return desktop.Autostart{}, err
+	}
+	home, err := os.UserHomeDir()
+	return desktop.Autostart{Exe: exe, Args: []string{"-hidden"}, Home: home}, err
+}
+
+func window(hidden bool) error {
 	update.AwaitOld()
 	desktop.FixPath()
 	a := app.New()
 	if ui, err := fs.Sub(frontend.Dist, "dist"); err == nil {
 		app.SetDoor(a, webserver.NewDoor(a, ui, hostd.Home()))
+	}
+	if s, err := starter(); err == nil {
+		app.SetStarter(a, s)
 	}
 	d := &Desktop{tray: desktop.HasTray()}
 	d.app = application.New(application.Options{
@@ -129,7 +143,7 @@ func window() error {
 	if d.tray {
 		d.addTray()
 	}
-	d.NewWindow()
+	d.open(hidden)
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { go d.notify(a) })
 	if u := update.New(update.Window); u != nil {
 		u.Quit = func() { d.quitting.Store(true); d.app.Quit() }
@@ -154,14 +168,16 @@ type Desktop struct {
 
 // NewWindow opens another window. Each shows what it likes; the
 // conversations are shared.
-func (d *Desktop) NewWindow() {
+func (d *Desktop) NewWindow() { d.open(false) }
+
+func (d *Desktop) open(hidden bool) {
 	d.mu.Lock()
 	d.opened++
 	name := fmt.Sprintf("w%d", d.opened)
 	d.mu.Unlock()
 	w := d.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name: name, Title: "Pi Desktop", Width: 1180, Height: 800, MinWidth: 520, MinHeight: 400,
-		URL: "/?desktop=1", DevToolsEnabled: true,
+		URL: "/?desktop=1", DevToolsEnabled: true, Hidden: hidden,
 	})
 	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if d.tray && !d.quitting.Load() && len(d.app.Window.GetAll()) == 1 {

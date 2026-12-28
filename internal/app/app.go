@@ -28,6 +28,7 @@ type App struct {
 	asked   atomic.Int64 // when a page last asked for the sessions, see Looking
 	seen    atomic.Int64 // the same, but for Hidden
 	push    *push.Center
+	starter Starter
 	door    Door                               // nil where it can't be opened to other devices
 	updater *update.Updater                    // nil where the program doesn't update itself
 	show    atomic.Pointer[func(Notice) error] // set where notices are shown without a browser
@@ -174,6 +175,11 @@ func (a *App) ReadBundle(host string, p protocol.BundleRead) (protocol.Bundle, e
 func (a *App) WriteBundle(host string, b protocol.Bundle) error {
 	_, err := ask[any](a, host, protocol.BundleWriteMethod, b, time.Minute)
 	return err
+}
+
+// BackUp keeps all of Pi's own folder on a machine in one file there.
+func (a *App) BackUp(host string) (protocol.DataBackup, error) {
+	return ask[protocol.DataBackup](a, host, protocol.DataBackupMethod, struct{}{}, 15*time.Minute)
 }
 
 // AgentCall reads and changes what the agent keeps: its knowledge, rules,

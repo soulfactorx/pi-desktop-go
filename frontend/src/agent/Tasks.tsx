@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { describeSchedule, type Schedule } from "../../../agentkit/kit/extensions/schedule/plan";
 import type { TaskRecord } from "../../../agentkit/kit/extensions/tasks/types";
+import { AutoStart } from "../AutoStart";
 import { Problem, Sure } from "./parts";
 import { useAgent, when } from "./useAgent";
 
@@ -30,6 +31,7 @@ export function Tasks({ host }: { host: string }) {
       <section>
         <h3>예약</h3>
         <p className="hint">대화에서 “매일 9시에 …해 줘”처럼 부탁하면 생깁니다. 앱을 닫아도 돌고, 물어볼 사람이 없으니 파일을 바꾸거나 명령을 실행하지는 않습니다.</p>
+        <AutoStart host={host} />
         {schedules?.length === 0 && <p className="hint">예약이 없습니다.</p>}
         {schedules?.map((s) => (
           <div key={s.id} className="provider">

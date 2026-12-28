@@ -1,10 +1,19 @@
 import { useState } from "react";
+import type { Space } from "./bridge";
 import { copy } from "./clipboard";
 import { Modal } from "./dialogs";
+import { hiddenSpaces, hideSpaces, SPACES } from "./spaces";
 import { COLORS, DEFAULT, kept, PRESETS, put, read, schemeOf, SIZES, type Color, type Theme } from "./theme";
 
 /** How the app looks on this device. What is chosen shows at once. */
-export function Look(props: { onClose: () => void }) {
+export function Look(props: { onSpaces: () => void; onClose: () => void }) {
+  const [hidden, setHidden] = useState(hiddenSpaces);
+  const show = (space: Space, on: boolean) => {
+    const next = on ? hidden.filter((s) => s !== space) : [...hidden, space];
+    setHidden(next);
+    hideSpaces(next);
+    props.onSpaces();
+  };
   const [theme, setTheme] = useState(kept);
   const [said, setSaid] = useState("");
   const [pasting, setPasting] = useState(false);
@@ -59,6 +68,16 @@ export function Look(props: { onClose: () => void }) {
           ["normal", "보통"],
           ["wide", "넓게"],
         ])}
+        <div className="choice">
+          목록에 보일 작업 공간
+          {(["agent", "mate"] as Space[]).map((s) => (
+            <label key={s} className="check">
+              <input type="checkbox" checked={!hidden.includes(s)} onChange={(e) => show(s, e.target.checked)} />
+              <span>{SPACES[s]}</span>
+            </label>
+          ))}
+          <small className="hint">숨겨도 예약과 임무는 계속됩니다.</small>
+        </div>
         <details>
           <summary>색을 하나씩 고르기 ({scheme === "dark" ? "어두울 때" : "밝을 때"})</summary>
           {(Object.keys(COLORS) as Color[]).map((name) => (

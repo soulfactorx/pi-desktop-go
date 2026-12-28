@@ -105,6 +105,15 @@ try {
   await p.getByRole("navigation").getByText("안녕").first().click();
   await p.getByRole("log").getByText("휴대폰에서 답합니다").first().waitFor();
   screen("after.png");
+  // It can start by itself when the user signs in.
+  const key = "(Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run).'io.github.soulfactorx.pi-desktop-go'";
+  await p.getByRole("radio", { name: "Agent" }).click();
+  await p.getByRole("button", { name: "Agent 관리" }).click();
+  const starts = p.getByRole("checkbox", { name: "기기를 켜면 앱도 켜기" });
+  await starts.click();
+  await until("it is among what Windows starts", () => shell(key).trim() === `"${program}" -hidden`);
+  await starts.click();
+  await until("and no more", () => shell(key).trim() === "");
   console.log("all ok");
 } catch (e) {
   screen("failed.png");

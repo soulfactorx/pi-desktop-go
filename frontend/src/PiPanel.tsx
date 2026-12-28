@@ -6,6 +6,7 @@ import { Compare } from "./Compare";
 import { Modal } from "./dialogs";
 import { Market } from "./Market";
 import { Models } from "./Models";
+import { PiVersion } from "./PiVersion";
 import { Playground } from "./Playground";
 import { Resources } from "./Resources";
 import { Settings } from "./Settings";
@@ -31,7 +32,7 @@ export function PiPanel(props: {
   tab: Tab;
   status: PiStatus;
   onTab: (tab: Tab) => void;
-  onInstall: (kind: "install" | "update") => void;
+  onInstall: (kind: "install" | "update", args?: string[]) => void;
   onPiScreen: () => void;
   /** Folders that conversations are in, the latest first */
   folders: string[];
@@ -64,7 +65,7 @@ export function PiPanel(props: {
           {tab === "models" && <Models host={props.host} status={status} onChanged={props.onModelsChanged} />}
           {tab === "settings" && <Settings host={props.host} status={status} folders={props.folders} />}
           {tab === "resources" && (
-            <Resources host={props.host} status={status} folders={props.folders} onPackage={props.onPackage} onMarket={() => props.onTab("market")} />
+            <Resources host={props.host} hosts={props.hosts} status={status} folders={props.folders} onPackage={props.onPackage} onMarket={() => props.onTab("market")} />
           )}
           {tab === "market" && <Market host={props.host} agentDir={status.data.agentDir} folders={props.folders} onPackage={props.onPackage} />}
           {tab === "compare" && <Compare host={props.host} hosts={props.hosts} />}
@@ -76,7 +77,7 @@ export function PiPanel(props: {
   );
 }
 
-function Version(props: { host: string; status: PiStatus; onInstall: (kind: "install" | "update") => void }) {
+function Version(props: { host: string; status: PiStatus; onInstall: (kind: "install" | "update", args?: string[]) => void }) {
   const { pi, node, piError, install } = props.status;
   const [latest, setLatest] = useState<string>();
   const [problem, setProblem] = useState("");
@@ -130,6 +131,7 @@ function Version(props: { host: string; status: PiStatus; onInstall: (kind: "ins
           </div>
         </>
       )}
+      <PiVersion host={props.host} version={pi.version} dir={props.status.data.agentDir} onChange={(args) => props.onInstall("install", args)} />
     </div>
   );
 }

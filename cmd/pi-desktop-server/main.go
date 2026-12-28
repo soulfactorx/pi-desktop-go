@@ -18,12 +18,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/soulfactorx/pi-desktop-go/frontend"
 	"github.com/soulfactorx/pi-desktop-go/internal/app"
+	"github.com/soulfactorx/pi-desktop-go/internal/desktop"
 	"github.com/soulfactorx/pi-desktop-go/internal/hostbin"
 	"github.com/soulfactorx/pi-desktop-go/internal/hostd"
 	"github.com/soulfactorx/pi-desktop-go/internal/update"
@@ -89,6 +91,10 @@ func serve(port int, open, updates bool) error {
 	a := app.New()
 	defer app.Stop(a)
 	app.SetDoor(a, webserver.NewDoor(a, ui, hostd.Home()))
+	exe, err := os.Executable()
+	if home, wrong := os.UserHomeDir(); err == nil && wrong == nil && runtime.GOOS == "android" {
+		app.SetStarter(a, desktop.Autostart{Exe: exe, Args: []string{"-no-open"}, Home: home})
+	}
 	address := "http://" + addr + webserver.KeyPath(key)
 	if was := os.Getenv(update.UpdatedEnv); was != "" {
 		_ = os.Unsetenv(update.UpdatedEnv)

@@ -27,6 +27,39 @@ type Door interface {
 	RemoveViewer() error
 }
 
+// Starter starts the app by itself when the user signs in (desktop.Autostart).
+type Starter interface {
+	Supported() bool
+	On() (bool, error)
+	Set(on bool) error
+	Note() string
+}
+
+// AutoStart is whether the app does.
+type AutoStart struct {
+	Supported bool   `json:"supported"`
+	On        bool   `json:"on"`
+	Note      string `json:"note,omitempty"`
+}
+
+// SetStarter lets pages turn s on and off.
+func SetStarter(a *App, s Starter) { a.starter = s }
+
+func (a *App) AutoStart() (AutoStart, error) {
+	if a.starter == nil || !a.starter.Supported() {
+		return AutoStart{}, nil
+	}
+	on, err := a.starter.On()
+	return AutoStart{Supported: true, On: on, Note: a.starter.Note()}, err
+}
+
+func (a *App) SetAutoStart(on bool) error {
+	if a.starter == nil {
+		return errors.New("이 시스템에서는 할 수 없습니다")
+	}
+	return a.starter.Set(on)
+}
+
 // SetDoor lets pages open and close d.
 func SetDoor(a *App, d Door) { a.door = d }
 

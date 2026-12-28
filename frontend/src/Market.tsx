@@ -36,6 +36,8 @@ function Packages(props: { host: string; folders: string[]; onPackage: (args: st
   const [problem, setProblem] = useState("");
   const [detail, setDetail] = useState<MarketDetail>();
   const [folder, setFolder] = useState("");
+  /** "" goes with the newest, also later */
+  const [version, setVersion] = useState("");
   const [installed, setInstalled] = useState<string[]>([]);
 
   const search = useCallback(async (text: string, from: number) => {
@@ -65,6 +67,7 @@ function Packages(props: { host: string; folders: string[]; onPackage: (args: st
     setProblem("");
     try {
       setDetail(await bridge.packageDetail(name));
+      setVersion("");
     } catch (e) {
       setProblem(message(e));
     } finally {
@@ -98,10 +101,23 @@ function Packages(props: { host: string; folders: string[]; onPackage: (args: st
         )}
         <div className="pair">
           <FolderSelect label="어디에 설치" folders={props.folders} value={folder} onChange={setFolder} />
+          {!has(detail.name) && detail.versions && (
+            <label>
+              버전
+              <select value={version} onChange={(e) => setVersion(e.target.value)}>
+                <option value="">최신 (업데이트를 따라감)</option>
+                {detail.versions.map((v) => (
+                  <option key={v} value={v}>
+                    {v}에 고정
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {has(detail.name) ? (
-            <button onClick={() => props.onPackage(["remove", `npm:${detail.name}`, ...(folder ? ["--local"] : [])], folder)}>제거</button>
+            <button onClick={() => props.onPackage(["remove", installed.find((s) => s.startsWith(`npm:${detail.name}`))!, ...(folder ? ["--local"] : [])], folder)}>제거</button>
           ) : (
-            <button className="primary" onClick={() => props.onPackage(["install", `npm:${detail.name}`, ...(folder ? ["--local"] : [])], folder)}>
+            <button className="primary" onClick={() => props.onPackage(["install", `npm:${detail.name}${version && `@${version}`}`, ...(folder ? ["--local"] : [])], folder)}>
               설치
             </button>
           )}

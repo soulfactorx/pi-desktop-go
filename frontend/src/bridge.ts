@@ -153,6 +153,25 @@ export interface Resource {
 export interface ResourceList {
   items: Resource[];
   packages: Array<{ source: string; installed: boolean }>;
+  /** In a project: what the user's own packages have, and whether the project chose otherwise */
+  over?: Array<Pick<Resource, "kind" | "path" | "enabled" | "name"> & { package: string; changed: boolean }>;
+}
+
+/** Something that was copied from another machine. The mark is what both were then */
+export interface Copy {
+  host: string;
+  root: string;
+  from: string;
+  fromRoot: string;
+  mark: string;
+}
+
+/** Whether the app starts when the user signs in to the machine */
+export interface AutoStart {
+  supported: boolean;
+  on: boolean;
+  /** What the user has to do besides */
+  note?: string;
 }
 
 /** A file or a folder as a whole. The mark is alike for what is alike */
@@ -180,6 +199,8 @@ export interface MarketDetail {
   readme?: string;
   /** What it says it has; undefined: it doesn't say */
   kinds?: ResourceKind[];
+  /** The newest first */
+  versions?: string[];
   /** Something of it runs while it is installed */
   scripts?: boolean;
 }
@@ -354,10 +375,15 @@ export const probeModels = (host: string, url: string, key?: string) => call<str
 export const readText = (host: string, path: string) => call<TextFile>("ReadText", host, path);
 export const writeText = (host: string, file: Pick<TextFile, "path" | "text" | "mark" | "noBackup">) => call<TextFile>("WriteText", host, file);
 export const resources = (host: string, cwd: string) => call<ResourceList>("Resources", host, cwd);
-export const switchResource = (host: string, r: { cwd: string; kind: ResourceKind; path: string; on: boolean }) => call<void>("SwitchResource", host, r);
+export const switchResource = (host: string, r: { cwd: string; kind: ResourceKind | ""; path: string; on: boolean }) => call<void>("SwitchResource", host, r);
 export const removeResource = (host: string, path: string) => call<void>("RemoveResource", host, path);
 export const readBundle = (host: string, root: string, brief: boolean) => call<Bundle>("ReadBundle", host, { root, brief });
 export const writeBundle = (host: string, bundle: Bundle) => call<void>("WriteBundle", host, bundle);
+export const copies = (host: string) => call<Copy[]>("Copies", host);
+export const copied = (copy: Copy) => call<void>("Copied", copy);
+export const backUp = (host: string) => call<{ path: string; bytes: number }>("BackUp", host);
+export const autoStart = () => call<AutoStart>("AutoStart");
+export const setAutoStart = (on: boolean) => call<void>("SetAutoStart", on);
 export const searchPackages = (query: string, from: number) => call<{ total: number; packages: MarketPackage[] }>("SearchPackages", query, from);
 export const packageDetail = (name: string) => call<MarketDetail>("PackageDetail", name);
 export const startLogin = (host: string, provider: string, type: "oauth" | "api_key") => call<{ id: string }>("StartLogin", host, provider, type);

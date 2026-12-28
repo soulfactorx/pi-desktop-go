@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/url"
 	"os/exec"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -77,4 +79,35 @@ func newestPi() (string, error) {
 		return "", errors.New("버전이 없습니다")
 	}
 	return p.Version, nil
+}
+
+var exactVersion = regexp.MustCompile(`^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$`)
+
+// changePi is the command that takes Pi away ("remove"), or puts another
+// version of it in place. npm does either; the Pi of its own installer is
+// only taken away, in the installer's menu.
+func changePi(args []string) (string, error) {
+	remove := len(args) == 1 && args[0] == "remove"
+	if !remove && (len(args) != 1 || !exactVersion.MatchString(args[0])) {
+		return "", protocol.Errorf(protocol.CodeInvalidParams, "버전을 1.2.3처럼 적으세요")
+	}
+	pi, err := locatePi("")
+	if err != nil {
+		return "", err
+	}
+	npm := "npm"
+	if runtime.GOOS == "windows" {
+		npm = "npm.cmd"
+	}
+	switch {
+	case pi.Source == "managed" && remove:
+		return `echo "메뉴에서 u를 누르면 제거합니다."; ` + installCommand(true), nil
+	case pi.Source == "managed":
+		return "", errors.New("Pi의 설치 프로그램으로 설치한 Pi는 버전을 고를 수 없습니다. 제거한 뒤 npm install -g " + piPackage + "@버전 으로 설치하세요")
+	case !slices.ContainsFunc(globalModules(), func(root string) bool { return realPath(piDirIn(root)) == realPath(pi.PackageDir) }):
+		return "", errors.New("npm으로 설치한 Pi가 아니어서 여기서 바꿀 수 없습니다: " + pi.PackageDir)
+	case remove:
+		return npm + " uninstall -g " + piPackage, nil
+	}
+	return npm + " install -g --ignore-scripts " + piPackage + "@" + args[0], nil
 }

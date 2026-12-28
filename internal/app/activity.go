@@ -94,7 +94,10 @@ func worthNoting(method string, params any) (what, on string) {
 	case protocol.TerminalOpen:
 		switch p.Kind {
 		case "install":
-			return "Pi 설치", ""
+			if first(p.Args) == "remove" {
+				return "Pi 제거", ""
+			}
+			return "Pi 설치", first(p.Args)
 		case "update":
 			return "Pi 업데이트", ""
 		case "script":
@@ -142,6 +145,8 @@ func worthNoting(method string, params any) (what, on string) {
 	switch method {
 	case protocol.LoginStartMethod:
 		return "로그인 시작", params.(protocol.LoginStart).Provider
+	case protocol.DataBackupMethod:
+		return "Pi 데이터 백업", ""
 	case protocol.AuthLogout:
 		return "로그아웃", params.(protocol.LoginStart).Provider
 	}

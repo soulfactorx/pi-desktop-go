@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import * as bridge from "./bridge";
-import type { PiStatus, Resource, ResourceKind, ResourceList } from "./bridge";
+import type { HostEntry, PiStatus, Resource, ResourceKind, ResourceList } from "./bridge";
+import { CopiedFrom } from "./CopiedFrom";
 import { AskText } from "./dialogs";
 import { NewPackage } from "./NewPackage";
 import { FolderSelect } from "./FolderSelect";
@@ -40,10 +41,12 @@ export const KINDS: Record<ResourceKind, Kind> = {
 };
 
 /** What Pi loads: instructions, skills, prompts, extensions, and the packages they come in. */
-export function Resources(props: { host: string; status: PiStatus; folders: string[]; onPackage: (args: string[], cwd: string) => void; onMarket: () => void }) {
+export function Resources(props: { host: string; hosts: HostEntry[]; status: PiStatus; folders: string[]; onPackage: (args: string[], cwd: string) => void; onMarket: () => void }) {
   const { host, status, onPackage } = props;
   const [folder, setFolder] = useState("");
   const [list, setList] = useState<ResourceList>();
+  const [copies, setCopies] = useState<bridge.Copy[]>([]);
+  useEffect(() => void bridge.copies(host).then(setCopies, () => {}), [host]);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState("");
   const [removing, setRemoving] = useState("");
@@ -102,6 +105,7 @@ export function Resources(props: { host: string; status: PiStatus; folders: stri
       />
     );
 
+  const copyOf = (r: Resource) => copies.find((c) => c.root === r.root);
   const base = folder ? inFolder(folder, ".pi") : status.data.agentDir;
   const local = folder ? ["--local"] : [];
   const create = (kind: ResourceKind, name: string) => {
@@ -125,6 +129,7 @@ export function Resources(props: { host: string; status: PiStatus; folders: stri
         <span>
           <b>{r.name}</b>
           {r.description && <small>{r.description}</small>}
+          {copyOf(r) && <CopiedFrom copy={copyOf(r)!} hosts={props.hosts} />}
           {(r.builtin || r.package) && <small>{r.builtin ? "Pi에 들어 있음" : r.package}</small>}
         </span>
       </label>
@@ -194,6 +199,44 @@ export function Resources(props: { host: string; status: PiStatus; folders: stri
               {list.packages.length > 0 && <button onClick={() => onPackage(["update", "--extensions"], folder)}>모두 업데이트</button>}
             </div>
           </section>
+          {!!list.over?.length && (
+            <section aria-label="이 폴더에서만 고르기">
+              <h3>이 폴더에서만 고르기</h3>
+              <p className="hint">어디서나 쓰는 패키지의 것을 이 폴더에서만 다르게 켜고 끕니다.</p>
+              {[...new Set(list.over.map((o) => o.package))].map((source) => {
+                const its = list.over!.filter((o) => o.package === source);
+                return (
+                  <details key={source} open={its[0]!.changed}>
+                    <summary>{source}</summary>
+                    {its.map((o) => (
+                      <label key={o.kind + o.path} className="check">
+                        <input
+                          type="checkbox"
+                          checked={o.enabled}
+                          disabled={!!busy}
+                          onChange={(e) => {
+                            const on = e.target.checked;
+                            setList({ ...list, over: list.over!.map((x) => (x === o ? { ...o, enabled: on } : x)) });
+                            void change(o.path, () => bridge.switchResource(host, { cwd: folder, kind: o.kind, path: o.path, on }));
+                          }}
+                        />
+                        <span>
+                          {o.name} <span className="hint">{KINDS[o.kind].title}</span>
+                        </span>
+                      </label>
+                    ))}
+                    {its[0]!.changed && (
+                      <div className="buttons">
+                        <button disabled={!!busy} onClick={() => void change(source, () => bridge.switchResource(host, { cwd: folder, kind: "", path: source, on: false }))}>
+                          다른 곳과 같게
+                        </button>
+                      </div>
+                    )}
+                  </details>
+                );
+              })}
+            </section>
+          )}
           {(Object.keys(KINDS) as ResourceKind[]).map((kind) => (
             <section key={kind} aria-label={KINDS[kind].title}>
               <h3>{KINDS[kind].title}</h3>
