@@ -2,6 +2,7 @@ package hostd
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -45,6 +46,7 @@ func startTerminal(p protocol.TerminalOpen, ended func()) (*terminal, error) {
 	}
 	var name string
 	var args, env []string
+	var script string
 	switch p.Kind {
 	case "shell":
 		name, args = shell()
@@ -75,6 +77,20 @@ func startTerminal(p protocol.TerminalOpen, ended func()) (*terminal, error) {
 			return nil, protocol.Errorf(protocol.CodeInvalidParams, "모르는 명령입니다: %v", p.Args)
 		}
 		env = piEnv(pi, node, nil)
+	case "script": // of the user's own, with Pi's SDK
+		pi, err := locatePi("")
+		if err != nil {
+			return nil, err
+		}
+		node, err := findNode(pi)
+		if err != nil {
+			return nil, err
+		}
+		if script, err = writeScript(pi, p.Args); err != nil {
+			return nil, err
+		}
+		name, args = node.path, append(caArgs(node.version), script)
+		env = piEnv(pi, node, nil)
 	default:
 		return nil, protocol.Errorf(protocol.CodeInvalidParams, "모르는 터미널입니다: %s", p.Kind)
 	}
@@ -94,9 +110,36 @@ func startTerminal(p protocol.TerminalOpen, ended func()) (*terminal, error) {
 		pty: t, cmd: cmd, more: make(chan struct{})}
 	go func() {
 		v.read()
+		if script != "" {
+			_ = os.Remove(script)
+		}
 		ended()
 	}()
 	return v, nil
+}
+
+// writeScript puts a script of the user's in a file, with Pi's SDK as pi.
+func writeScript(pi *protocol.PiLocation, args []string) (string, error) {
+	if len(args) != 1 || strings.TrimSpace(args[0]) == "" {
+		return "", protocol.Errorf(protocol.CodeInvalidParams, "실행할 코드를 적으세요")
+	}
+	sdk := filepath.Join(pi.PackageDir, "dist", "bundle", "index.js")
+	if !isFile(sdk) {
+		sdk = filepath.Join(pi.PackageDir, "dist", "index.js")
+	}
+	path := filepath.ToSlash(sdk)
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	at := url.URL{Scheme: "file", Path: path}
+	dir := filepath.Join(runDir(), "scripts")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	// On one line, so that the lines an error names are the user's own.
+	code := "const pi = await import(" + string(rawJSON(at.String())) + "); " + args[0] + "\n"
+	file := filepath.Join(dir, random(8)+".mjs")
+	return file, os.WriteFile(file, []byte(code), 0o600)
 }
 
 // withLocale names UTF-8 where no locale is set, as for an app started from

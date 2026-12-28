@@ -10,5 +10,8 @@ export function parse(text: string): Json {
   return value;
 }
 
+/** The folder a path is in. */
+export const folderOf = (path: string) => path.replace(/[\\/]+[^\\/]*$/, "") || "/";
+
 /** A path inside a folder of a machine that may be a Windows one. */
 export const inFolder = (folder: string, ...names: string[]) => [folder.replace(/[\\/]+$/, ""), ...names].join(folder.includes("\\") ? "\\" : "/");

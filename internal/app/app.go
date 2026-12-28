@@ -91,6 +91,9 @@ func ask[T any](a *App, host, method string, params any, wait time.Duration) (T,
 	if errors.Is(err, context.DeadlineExceeded) {
 		err = errors.New("호스트가 답하지 않습니다")
 	}
+	if what, on := worthNoting(method, params); what != "" {
+		note(host, what, on, err)
+	}
 	return v, err
 }
 
@@ -214,6 +217,25 @@ func (a *App) AnswerLogin(host, id string, question int, value string) error {
 func (a *App) CancelLogin(host, id string) error {
 	_, err := ask[any](a, host, protocol.LoginCancelMethod, protocol.LoginRef{ID: id}, quick)
 	return err
+}
+
+// SessionsOf are the open conversations of one machine.
+type SessionsOf struct {
+	Host     string                    `json:"host"`
+	Sessions []protocol.SessionSummary `json:"sessions"`
+}
+
+// Everywhere lists the open conversations of this machine and of each other
+// one that is connected to; it connects to none.
+func (a *App) Everywhere() []SessionsOf {
+	list := []SessionsOf{}
+	for _, host := range append([]string{"local"}, a.others.connected()...) {
+		sessions, err := ask[[]protocol.SessionSummary](a, host, protocol.SessionList, nil, 5*time.Second)
+		if err == nil {
+			list = append(list, SessionsOf{host, sessions})
+		}
+	}
+	return list
 }
 
 func (a *App) Sessions(host string) ([]protocol.SessionSummary, error) {
@@ -341,7 +363,9 @@ func (a *App) RestartHost(host string) error {
 	if err != nil {
 		return err
 	}
-	return h.Restart(context.Background())
+	err = h.Restart(context.Background())
+	note(host, "데몬 다시 시작", "", err)
+	return err
 }
 
 // Terminals lists the open terminals.

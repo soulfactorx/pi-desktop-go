@@ -190,6 +190,8 @@ export interface TextFile {
   exists: boolean;
   text: string;
   mark: string;
+  /** Leaves no .bak beside it when it is saved */
+  noBackup?: boolean;
 }
 
 /** What a sign-in asks (Pi's AuthPrompt) */
@@ -342,7 +344,7 @@ export const signOut = (host: string, provider: string) => call<void>("Logout", 
 export const piModels = (host: string) => call<ModelName[]>("PiModels", host);
 export const probeModels = (host: string, url: string, key?: string) => call<string[]>("ProbeModels", host, { url, key });
 export const readText = (host: string, path: string) => call<TextFile>("ReadText", host, path);
-export const writeText = (host: string, file: Pick<TextFile, "path" | "text" | "mark">) => call<TextFile>("WriteText", host, file);
+export const writeText = (host: string, file: Pick<TextFile, "path" | "text" | "mark" | "noBackup">) => call<TextFile>("WriteText", host, file);
 export const resources = (host: string, cwd: string) => call<ResourceList>("Resources", host, cwd);
 export const switchResource = (host: string, r: { cwd: string; kind: ResourceKind; path: string; on: boolean }) => call<void>("SwitchResource", host, r);
 export const removeResource = (host: string, path: string) => call<void>("RemoveResource", host, path);
@@ -428,25 +430,34 @@ export const moveDrop = (host: string, id: string) => call<void>("MoveDrop", hos
 export const moveLook = (host: string, what: { id: string; password: string }) => call<MoveLook>("MoveLook", host, what);
 export const moveUnpack = (host: string, what: { id: string; password: string; to: string; space: Space }) => call<SessionImportResult>("MoveUnpack", host, what);
 
+/** Puts together what comes in pieces. */
+async function gather(size: number, read: (offset: number) => Promise<Piece>, tell: (part: number) => void): Promise<Uint8Array<ArrayBuffer>[]> {
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  for (let offset = 0; offset < size; ) {
+    const { data } = await read(offset);
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    if (bytes.length === 0) throw new Error("파일을 받다가 끊겼습니다");
+    parts.push(bytes);
+    offset += bytes.length;
+    tell(offset / size);
+  }
+  return parts;
+}
+
+function download(name: string, parts: Uint8Array<ArrayBuffer>[]): string {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob(parts, { type: "application/octet-stream" }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  return `브라우저의 다운로드 폴더의 ${name}`;
+}
+
 /** Gives the file to the user, and tells where it is. */
 export async function moveOut(host: string, file: Outgoing, tell: (part: number) => void): Promise<string> {
   try {
     if (isDesktop) return await call<string>("MoveSave", host, file.id, file.name);
-    const parts: Uint8Array<ArrayBuffer>[] = [];
-    for (let offset = 0; offset < file.size; ) {
-      const { data } = await call<Piece>("MoveRead", host, file.id, offset);
-      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-      if (bytes.length === 0) throw new Error("파일을 받다가 끊겼습니다");
-      parts.push(bytes);
-      offset += bytes.length;
-      tell(offset / file.size);
-    }
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob(parts, { type: "application/octet-stream" }));
-    link.download = file.name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-    return `브라우저의 다운로드 폴더의 ${file.name}`;
+    return download(file.name, await gather(file.size, (offset) => call<Piece>("MoveRead", host, file.id, offset), tell));
   } finally {
     void moveDrop(host, file.id).catch(() => {});
   }
@@ -464,6 +475,112 @@ export async function moveIn(host: string, file: File, tell: (part: number) => v
   }
   return id;
 }
+
+export interface FileEntry {
+  name: string;
+  path: string;
+  dir?: boolean;
+  link?: boolean;
+  size: number;
+  modified: number;
+}
+export interface FileList {
+  path: string;
+  parent?: string;
+  home: string;
+  files: FileEntry[];
+  truncated?: boolean;
+}
+export interface FileChange {
+  what: "folder" | "file" | "put" | "name" | "copy" | "move" | "erase";
+  paths?: string[];
+  to?: string;
+  name?: string;
+}
+export interface FileUsage {
+  total: number;
+  sizes: Record<string, number>;
+  largest: FileEntry[];
+  partial?: boolean;
+}
+export const files = (host: string, path: string) => call<FileList>("Files", host, path);
+export const changeFiles = (host: string, change: FileChange) => call<void>("ChangeFiles", host, change);
+export const fileUsage = (host: string, path: string) => call<FileUsage>("FileUsage", host, path);
+const filePieces = (host: string, file: FileEntry, tell: (part: number) => void) => gather(file.size, (offset) => call<Piece>("ReadFile", host, file.path, offset), tell);
+export const readFile = async (host: string, file: FileEntry, type: string) => new Blob(await filePieces(host, file, () => {}), { type });
+/** Gives a file of a machine to the user, and tells where it is. */
+export const saveFile = async (host: string, file: FileEntry, tell: (part: number) => void) =>
+  isDesktop ? call<string>("SaveFile", host, file.path) : download(file.name, await filePieces(host, file, tell));
+
+/** A folder a conversation works in */
+export interface Folder {
+  git?: {
+    root: string;
+    branch?: string;
+    head?: string;
+    subject?: string;
+    remote?: string;
+    ahead?: number;
+    behind?: number;
+    changed: number;
+    changes: Array<{ state: string; path: string }>;
+  };
+  /** The AGENTS.md files Pi reads there */
+  guides: string[];
+  inherited: { own: boolean; sources: Array<{ dir: string; trusted: boolean; names: string[] }> };
+  problem?: string;
+}
+export const folder = (host: string, cwd: string) => call<Folder>("Folder", host, cwd);
+export const folderDiff = (host: string, cwd: string, path: string) => call<string>("FolderDiff", host, cwd, path);
+export const folderOwn = (host: string, cwd: string, own: boolean) => call<void>("FolderOwn", host, cwd, own);
+
+export interface Activity {
+  at: number;
+  host: string;
+  what: string;
+  on?: string;
+  failed?: string;
+}
+export const activities = () => call<Activity[]>("Activities");
+export const everywhere = () => call<Array<{ host: string; sessions: SessionSummary[] }>>("Everywhere");
+
+export interface GithubRepo {
+  owner: string;
+  repo: string;
+  ref?: string;
+  sha: string;
+}
+export interface GithubItem {
+  kind: "skills" | "prompts";
+  name: string;
+  path: string;
+  files: Array<{ name: string; sha: string; size: number; runs?: boolean }>;
+}
+export interface GithubInstall {
+  repo: GithubRepo;
+  item: GithubItem;
+  root: string;
+  replace?: boolean;
+}
+export interface Imported {
+  host: string;
+  root: string;
+  kind: GithubItem["kind"];
+  path: string;
+  repo: GithubRepo;
+  mark: string;
+  files: string;
+  at: number;
+  missing?: boolean;
+  /** Changed here since */
+  edited?: boolean;
+}
+export const githubBrowse = (text: string) => call<GithubRepo & { items: GithubItem[]; truncated?: boolean }>("GithubBrowse", text);
+export const githubText = ({ owner, repo, ref, sha }: GithubRepo, name: string) => call<string>("GithubText", { owner, repo, ref, sha }, name);
+export const githubImport = (host: string, what: GithubInstall) => call<Imported>("GithubImport", host, what);
+export const githubNewer = (item: Imported) => call<GithubInstall | null>("GithubNewer", item);
+export const imports = (host: string) => call<Imported[]>("Imports", host);
+export const removeImport = (host: string, root: string) => call<void>("RemoveImport", host, root);
 
 /** What is left undefined is taken away: JSON would lose it */
 const plain = (args: unknown[]) => JSON.parse(JSON.stringify(args, (_key, value: unknown) => (value === undefined ? null : value))) as unknown[];

@@ -48,6 +48,7 @@ type daemon struct {
 	logins    logins
 	latest    latest
 	scheduler scheduler
+	watches   watches
 	mate      mate
 
 	// Locked before a session's own lock, never after it.
@@ -419,6 +420,31 @@ func (d *daemon) handle(c *client) {
 		}
 		return protocol.Later(func() (any, error) { return d.history.list(p), nil }), nil
 	}))
+	h(protocol.FilesList, params(func(p protocol.ListDirParams) (any, error) {
+		return protocol.Later(func() (any, error) { return listFiles(p) }), nil
+	}))
+	h(protocol.FilesChange, params(func(p protocol.FileChange) (any, error) {
+		return protocol.Later(func() (any, error) { return changeFiles(p) }), nil
+	}))
+	h(protocol.FilesRead, params(func(p protocol.FilePiece) (any, error) {
+		return protocol.Later(func() (any, error) { return readPiece(p.Path, p.Offset) }), nil
+	}))
+	h(protocol.FilesUsage, params(func(p protocol.ListDirParams) (any, error) {
+		return protocol.Later(func() (any, error) { return fileUsage(p.Path) }), nil
+	}))
+	h(protocol.FolderAbout, params(func(p protocol.FolderRef) (any, error) {
+		return protocol.Later(func() (any, error) { return folderAbout(p.Cwd) }), nil
+	}))
+	h(protocol.FolderDiff, params(func(p protocol.FolderRef) (any, error) {
+		return protocol.Later(func() (any, error) { return gitDiff(p.Cwd, p.Path) }), nil
+	}))
+	h(protocol.FolderInherit, params(func(p protocol.FolderRef) (any, error) { return nil, setOwnOnly(p.Cwd, p.Own) }))
+	h(protocol.PromptNext, params(func(p protocol.NextPrompt) (any, error) {
+		return protocol.Later(func() (any, error) { return guessNext(p) }), nil
+	}))
+	h(protocol.WatchLookMethod, params(func(p protocol.WatchLook) (any, error) {
+		return protocol.Later(func() (any, error) { return d.watches.look(p) }), nil
+	}))
 	h(protocol.StoredChangeMethod, params(func(p protocol.StoredChange) (any, error) {
 		return protocol.Later(func() (any, error) { return d.changeStored(p) }), nil
 	}))
@@ -523,6 +549,15 @@ func (d *daemon) open(c *client, p protocol.OpenParams) (any, error) {
 	if p, err = inSpace(p); err != nil {
 		return nil, err
 	}
+	// What the folders above have is one more thing to have, not a reason not
+	// to open. The agent has skills of its own instead.
+	if p.Space == "" {
+		if above, err := inherited(p.Cwd); err == nil {
+			p.PiArgs = append(p.PiArgs, above.Args...)
+		} else {
+			d.logf("위 폴더의 것을 읽지 못함: %v", err)
+		}
+	}
 	s := newSession(p, c)
 	if err := s.start(p, pi, node); err != nil {
 		return nil, err
@@ -557,6 +592,33 @@ func makeDir(path string) (any, error) {
 		return nil, fmt.Errorf("폴더를 만들지 못했습니다: %w", err)
 	}
 	return listDir(path)
+}
+
+// folderAbout tells of a folder a conversation works in.
+func folderAbout(cwd string) (any, error) {
+	about := protocol.Folder{Git: gitAbout(cwd), Guides: []string{}}
+	above, err := inherited(cwd)
+	if err != nil {
+		about.Problem = err.Error()
+	}
+	about.Inherited = above
+	// As Pi reads them: the user's, then from the top down to the folder.
+	dirs := []string{}
+	for dir := filepath.Clean(cwd); ; dir = filepath.Dir(dir) {
+		dirs = append([]string{dir}, dirs...)
+		if filepath.Dir(dir) == dir {
+			break
+		}
+	}
+	for _, dir := range append([]string{agentDir()}, dirs...) {
+		for _, name := range []string{"AGENTS.override.md", "AGENTS.md", "CLAUDE.md"} {
+			if path := filepath.Join(dir, name); isFile(path) && !slices.Contains(about.Guides, path) {
+				about.Guides = append(about.Guides, path)
+				break
+			}
+		}
+	}
+	return about, nil
 }
 
 // maxDirs is how many folders of one folder are listed.

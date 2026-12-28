@@ -52,7 +52,7 @@ export function PiPanel(props: {
           {tab === "models" && <Models host={props.host} status={status} onChanged={props.onModelsChanged} />}
           {tab === "settings" && <Settings host={props.host} status={status} folders={props.folders} />}
           {tab === "resources" && <Resources host={props.host} status={status} folders={props.folders} onPackage={props.onPackage} onMarket={() => props.onTab("market")} />}
-          {tab === "market" && <Market host={props.host} folders={props.folders} onPackage={props.onPackage} />}
+          {tab === "market" && <Market host={props.host} agentDir={status.data.agentDir} folders={props.folders} onPackage={props.onPackage} />}
           {tab === "compare" && <Compare host={props.host} hosts={props.hosts} />}
         </>
       )}

@@ -38,6 +38,15 @@ func (a *App) MoveDrop(host, id string) error {
 // MoveSave puts the file among this computer's downloads and tells where: the
 // desktop's window can't download as a browser does.
 func (a *App) MoveSave(host, id, name string) (path string, err error) {
+	return download(name, func(offset int64) (protocol.MovePiece, error) { return a.MoveRead(host, id, offset) })
+}
+
+// SaveFile brings any file of a machine to this one's Downloads folder.
+func (a *App) SaveFile(host, path string) (string, error) {
+	return download(path, func(offset int64) (protocol.MovePiece, error) { return a.ReadFile(host, path, offset) })
+}
+
+func download(name string, read func(int64) (protocol.MovePiece, error)) (path string, err error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
@@ -56,7 +65,7 @@ func (a *App) MoveSave(host, id, name string) (path string, err error) {
 		}
 	}()
 	for offset := int64(0); ; {
-		p, err := a.MoveRead(host, id, offset)
+		p, err := read(offset)
 		if err != nil {
 			return "", err
 		}

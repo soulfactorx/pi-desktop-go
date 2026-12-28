@@ -5,7 +5,14 @@ import { parse } from "./json";
 import { message } from "./text";
 
 /** Edits one text file of a machine. */
-export function TextEditor(props: { host: string; path: string; /** What a new one begins with */ first?: string; onSaved: () => void; onClose: () => void }) {
+export function TextEditor(props: {
+  host: string;
+  path: string;
+  /** What a new one begins with */ first?: string;
+  /** A file that is not Pi's: saved as it is, with nothing beside it */ own?: boolean;
+  onSaved: () => void;
+  onClose: () => void;
+}) {
   const { host, path } = props;
   const [file, setFile] = useState<TextFile>();
   const [text, setText] = useState("");
@@ -28,14 +35,14 @@ export function TextEditor(props: { host: string; path: string; /** What a new o
     setSaving(true);
     setProblem("");
     try {
-      if (path.endsWith(".json")) {
+      if (path.endsWith(".json") && !props.own) {
         try {
           parse(text);
         } catch (e) {
           throw new Error(`JSON 문법이 틀렸습니다: ${message(e)}`);
         }
       }
-      await bridge.writeText(host, { path: file!.path, mark: file!.mark, text });
+      await bridge.writeText(host, { path: file!.path, mark: file!.mark, text, noBackup: props.own });
       props.onSaved();
       props.onClose();
     } catch (e) {
@@ -53,7 +60,7 @@ export function TextEditor(props: { host: string; path: string; /** What a new o
           {problem}
         </p>
       )}
-      {file?.exists && <p className="hint">저장하면 전의 것은 옆에 .bak으로 남습니다.</p>}
+      {file?.exists && !props.own && <p className="hint">저장하면 전의 것은 옆에 .bak으로 남습니다.</p>}
       <div className="actions">
         <button onClick={() => (changed && !leaving ? setLeaving(true) : props.onClose())}>{leaving ? "고친 것을 버리고 닫기" : "닫기"}</button>
         <button className="primary" disabled={saving || !file || (file.exists && !changed)} onClick={() => void save()}>

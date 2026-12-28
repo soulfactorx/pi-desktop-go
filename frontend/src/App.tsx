@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as bridge from "./bridge";
 import type { HostEntry, PiStatus, SessionSummary, Space, StoredSession, Terminal } from "./bridge";
 import { Access } from "./Access";
+import { Activity } from "./Activity";
 import { AgentPanel } from "./agent/AgentPanel";
 import { Chat } from "./chat/Chat";
 import { Modal, type MenuItem } from "./dialogs";
@@ -15,6 +16,7 @@ import { Nav } from "./mate/Nav";
 import { useMate } from "./mate/useMate";
 import { Start } from "./Start";
 import { Stored, titleOf, Trash } from "./Stored";
+import { Files } from "./Files";
 import { FolderPicker } from "./FolderPicker";
 import { History } from "./History";
 import { Hosts, isKeyProblem, keyCommand } from "./Hosts";
@@ -92,6 +94,9 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   const offer = useRef<MenuItem[]>([]);
   const [managed, setManaged] = useState<StoredSession>();
   const [trash, setTrash] = useState(false);
+  /** The folder whose files are shown */
+  const [files, setFiles] = useState<string>();
+  const [activity, setActivity] = useState(false);
   const [opening, setOpening] = useState("");
   /** What is shown of Pi's own matters */
   const [pi, setPi] = useState<Tab>();
@@ -145,15 +150,15 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
 
   // The saved ones change when a conversation is opened, closed or named, or
   // a run ends; what a Pi in a terminal does is seen on coming back.
-  const files = list?.map((s) => `${s.sessionFile} ${s.title} ${s.busy}`).join("\n");
+  const saved = list?.map((s) => `${s.sessionFile} ${s.title} ${s.busy}`).join("\n");
   const readHistory = useCallback(() => bridge.history(host, space).then(setHistory, () => {}), [host, space]); // an older daemon has none
   useEffect(() => {
     const load = () => void (document.hidden || readHistory());
-    if (files === undefined || viewer || space === "mate") return;
+    if (saved === undefined || viewer || space === "mate") return;
     load();
     document.addEventListener("visibilitychange", load);
     return () => document.removeEventListener("visibilitychange", load);
-  }, [files, readHistory, space, viewer]);
+  }, [saved, readHistory, space, viewer]);
 
   // This page came from the version that ran then. Once another runs, it
   // loads again; what was being written is kept (Composer).
@@ -407,6 +412,8 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     ...offer.current.map((i) => ({ ...i, group: "이 대화" })),
     ...(mates ? [] : [{ group: "앱", label: "폴더 열기", run: () => void pick() }]),
     { group: "앱", label: "터미널", run: showTerminals },
+    { group: "앱", label: "파일", about: "보고, 고치고, 올리고, 내려받기", run: () => setFiles(current?.cwd ?? "") },
+    { group: "앱", label: "활동", about: "모든 컴퓨터의 열린 대화와 한 일", run: () => setActivity(true) },
     { group: "앱", label: "새 창", run: () => void bridge.newWindow() },
     ...(["", "agent", "mate"] as Space[]).filter((s) => s !== space).map((s) => ({ group: "작업 공간", label: SPACES[s], run: () => onGo({ host, space: s }) })),
     ...props.hosts.filter((h) => h.id !== host).map((h) => ({ group: "컴퓨터", label: h.name, run: () => onGo({ host: h.id }) })),
@@ -435,6 +442,11 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             {!viewer && (
               <button className="ghost" title="터미널" aria-label="터미널" onClick={showTerminals}>
                 ›_
+              </button>
+            )}
+            {!viewer && (
+              <button className="ghost" title="파일" aria-label="파일" onClick={() => setFiles(current?.cwd ?? "")}>
+                🗀
               </button>
             )}
             <button className="ghost" title="새 창" aria-label="새 창" onClick={() => void bridge.newWindow()}>
@@ -506,6 +518,11 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
         {notices !== "none" && (
           <button className="ghost" onClick={() => void allowNotices()}>
             {notices === "on" ? "알림 시험" : "작업이 끝나면 알림 받기"}
+          </button>
+        )}
+        {!viewer && (
+          <button className="ghost" title="모든 컴퓨터의 열린 대화와, 이 앱에서 한 일" onClick={() => setActivity(true)}>
+            활동
           </button>
         )}
         {!viewer && status && (
@@ -614,6 +631,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             onTerminal={(kind, cwd) => void openTerminal(kind, cwd)}
             onChanged={() => void refresh()}
             onMove={setLeaving}
+            onFiles={setFiles}
             onBack={() => select("")}
           />
         ) : (
@@ -680,6 +698,34 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             void open(cwd, sessionFile);
           }}
           onClose={() => setArriving(undefined)}
+        />
+      )}
+      {files !== undefined && (
+        <Files
+          host={host}
+          at={files}
+          onOpen={(cwd) => {
+            setFiles(undefined);
+            void open(cwd);
+          }}
+          onTerminal={(cwd) => {
+            setFiles(undefined);
+            void openTerminal("shell", cwd);
+          }}
+          onClose={() => setFiles(undefined)}
+        />
+      )}
+      {activity && (
+        <Activity
+          hosts={props.hosts}
+          onOpen={(there, s) => {
+            setActivity(false);
+            const its = s.space ?? "";
+            if (there === host && its === space) return select(s.sessionId);
+            sessionStorage.setItem(`${SELECTED}.${there}${its}`, s.sessionId);
+            onGo({ host: there, space: its });
+          }}
+          onClose={() => setActivity(false)}
         />
       )}
       {looking && <Look onClose={() => setLooking(false)} />}
