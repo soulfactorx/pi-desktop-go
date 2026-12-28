@@ -76,12 +76,13 @@ try {
   await p.getByLabel("메시지", { exact: true }).press("Enter");
   await p.getByRole("log").getByText("휴대폰에서 답합니다").first().waitFor();
   console.log("ok: it talks with Pi");
-  // Nobody looks at the window: Windows shows a notice.
+  // Nobody looks at the window when work ends: Windows shows a notice.
   shell("(New-Object -ComObject Shell.Application).MinimizeAll()");
   await wait(2000);
-  await p.getByLabel("메시지", { exact: true }).fill("알려 줘");
+  await p.getByLabel("메시지", { exact: true }).fill("실행해: sleep 8");
   await p.getByLabel("메시지", { exact: true }).press("Enter");
   await until("a notice", () => Number(shell("[void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]; @([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('Pi Desktop')).Count")) > 0);
+  screen("notice.png");
   shell("(New-Object -ComObject Shell.Application).UndoMinimizeALL()");
   await wait(2000);
   await p.getByRole("button", { name: "업데이트", exact: true }).waitFor({ timeout: 60_000 });
