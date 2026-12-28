@@ -33,6 +33,9 @@ import (
 	"github.com/soulfactorx/pi-desktop-go/internal/webserver"
 )
 
+// The icon and the manifest of the program for Windows, in rsrc_*.syso:
+//go:generate go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64,arm64 --icon build/icon.png --manifest gui --product-name "Pi Desktop" --file-description "Pi Desktop"
+
 //go:embed build/icon.png
 var icon []byte
 
@@ -87,6 +90,7 @@ func installed() error {
 }
 
 func window() error {
+	update.AwaitOld()
 	desktop.FixPath()
 	a := app.New()
 	if ui, err := fs.Sub(frontend.Dist, "dist"); err == nil {
@@ -125,6 +129,7 @@ func window() error {
 	d.NewWindow()
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { go d.notify(a) })
 	if u := update.New(update.Window); u != nil {
+		u.Quit = func() { d.quitting.Store(true); d.app.Quit() }
 		app.SetUpdater(a, u)
 		// Only when the user says so: a window would close and open by itself.
 		go u.Run(context.Background(), func() bool { return false })

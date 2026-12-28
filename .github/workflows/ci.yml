@@ -124,12 +124,50 @@ jobs:
           go run ./cmd/build -no-ui -version "$VERSION"
           scripts/pack.sh "$VERSION" linux-amd64 t/release pi-desktop
           scripts/linux-test.sh "$VERSION" t
+          go run ./cmd/build -no-ui -os windows -arch amd64 -version 0.0.1
+          mkdir older && mv build/bin/pi-desktop.exe older/
+          go run ./cmd/build -no-ui -os windows -arch amd64 -version "$VERSION"
+          scripts/pack.sh "$VERSION" windows-amd64 t/release pi-desktop
         env:
           VERSION: 0.1.${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux
           path: t/release
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: older-windows
+          path: older
+          retention-days: 1
+
+  # The released program for Windows, in a window there.
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-linux
+          path: t/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: older-windows
+          path: t/older
+      - run: npm ci --prefix e2e --no-audit --no-fund
+      - run: node e2e/windows.mjs "$env:VERSION" t
+        env:
+          VERSION: 0.1.${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screens
+          path: t/screens
           retention-days: 7
 
   # The web server in Termux's own container, with its Node and the real Pi:
@@ -175,7 +213,7 @@ jobs:
   # there fetch and start by themselves (internal/update).
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, termux, linux]
+    needs: [check, termux, linux, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

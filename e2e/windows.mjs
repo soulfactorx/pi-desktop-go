@@ -1,0 +1,95 @@
+// Tries the released program on Windows: its window opens and talks with a
+// Pi (e2e/pi), and an older one becomes the new one.
+//   node windows.mjs <version> <folder with older and release>
+import { execFileSync, spawn } from "node:child_process";
+import { cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import { chromium } from "@playwright/test";
+
+const [version, dir] = process.argv.slice(2);
+const screens = resolve(dir, "screens");
+const home = mkdtempSync(join(tmpdir(), "pdg 한글 "));
+const program = join(home, "pi-desktop.exe");
+mkdirSync(screens, { recursive: true });
+mkdirSync(join(home, "work"));
+cpSync(join(dir, "older", "pi-desktop.exe"), program);
+
+const files = createServer((q, r) => createReadStream(join(dir, "release", basename(q.url))).on("error", () => r.writeHead(404).end()).pipe(r));
+await new Promise((ok) => files.listen(18082, "127.0.0.1", ok));
+
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+async function until(what, test) {
+  for (let i = 0; i < 90; i++) {
+    const got = await Promise.resolve().then(test).catch(() => undefined);
+    if (got) return console.log("ok:", what), got;
+    await wait(1000);
+  }
+  throw new Error(`not so: ${what}`);
+}
+/** What is on the screen, frame of the window and all */
+const screen = (name) =>
+  execFileSync("powershell", [
+    "-NoProfile",
+    "-Command",
+    `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${join(screens, name)}')`,
+  ]);
+const running = () => execFileSync("tasklist", ["/FI", "IMAGENAME eq pi-desktop.exe", "/FO", "CSV", "/NH"], { encoding: "utf8" });
+
+const log = [];
+const app = spawn(program, {
+  env: {
+    ...process.env,
+    PI_DESKTOP_GO_HOME: join(home, "data"),
+    PI_CODING_AGENT_DIR: join(home, "agent"),
+    PI_DESKTOP_PI_CLI: resolve("e2e/pi/cli.mjs"),
+    PI_DESKTOP_GO_RELEASES: "http://127.0.0.1:18082",
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222",
+  },
+});
+for (const out of [app.stdout, app.stderr]) out.on("data", (b) => log.push(String(b)));
+
+/** The window's page */
+async function page() {
+  const browser = await until("the window has its page", () => chromium.connectOverCDP("http://127.0.0.1:9222"));
+  const p = await until("which is ours", () => browser.contexts().flatMap((c) => c.pages()).find((q) => q.url().includes("desktop=1")));
+  p.setDefaultTimeout(30_000);
+  return p;
+}
+
+try {
+  let p = await page();
+  await p.getByRole("button", { name: "폴더 열기" }).click();
+  await p.getByLabel("폴더 경로").fill(join(home, "work"));
+  await p.getByRole("button", { name: "이 폴더 열기" }).click();
+  await p.getByLabel("메시지", { exact: true }).fill("안녕");
+  await p.getByLabel("메시지", { exact: true }).press("Enter");
+  await p.getByRole("log").getByText("메아리: 안녕").waitFor();
+  console.log("ok: it talks with Pi");
+  await p.getByRole("button", { name: "업데이트", exact: true }).waitFor({ timeout: 60_000 });
+  screen("before.png");
+  await p.getByRole("button", { name: "업데이트", exact: true }).click();
+  await until("the older one has ended", () => app.exitCode !== null || !running().includes(`"${app.pid}"`));
+  p = await page();
+  await p.getByText(`앱 ${version}`).waitFor();
+  // The daemon kept the conversation through the update.
+  await p.getByRole("navigation").getByText("안녕").first().click();
+  await p.getByRole("log").getByText("메아리: 안녕").waitFor();
+  screen("after.png");
+  console.log("all ok");
+} catch (e) {
+  screen("failed.png");
+  console.log(running(), log.join(""));
+  const agent = join(home, "data", "run", "agentd.log");
+  if (existsSync(agent)) console.log(readFileSync(agent, "utf8"));
+  console.error(e);
+  process.exitCode = 1;
+} finally {
+  try {
+    execFileSync("taskkill", ["/F", "/IM", "pi-desktop.exe"]);
+  } catch {
+    // it isn't running
+  }
+  process.exit();
+}
