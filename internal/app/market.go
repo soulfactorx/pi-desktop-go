@@ -5,7 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/soulfactorx/pi-desktop-go/internal/outbound"
 )
@@ -34,11 +37,14 @@ type MarketDetail struct {
 	License    string   `json:"license,omitempty"`
 	Repository string   `json:"repository,omitempty"`
 	Readme     string   `json:"readme,omitempty"`
-	Kinds      []string `json:"kinds,omitempty"` // what it says it has; empty: it does not say
+	Versions   []string `json:"versions,omitempty"` // the newest first, without those being tried out
+	Kinds      []string `json:"kinds,omitempty"`    // what it says it has; empty: it does not say
 	Scripts    bool     `json:"scripts,omitempty"`
 }
 
 const longestReadme = 60_000
+
+var plainVersion = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
 // SearchPackages finds packages, twenty from a place on.
 func (a *App) SearchPackages(query string, from int) (MarketPage, error) {
@@ -90,6 +96,13 @@ func (a *App) PackageDetail(name string) (MarketDetail, error) {
 	if r := []rune(d.Readme); len(r) > longestReadme {
 		d.Readme = string(r[:longestReadme]) + "\n\n…"
 	}
+	for v := range doc.Versions {
+		if plainVersion.MatchString(v) {
+			d.Versions = append(d.Versions, v)
+		}
+	}
+	slices.SortFunc(d.Versions, func(x, y string) int { return slices.Compare(numbers(y), numbers(x)) })
+	d.Versions = d.Versions[:min(len(d.Versions), 100)]
 	v := doc.Versions[d.Version]
 	d.License, _ = v.License.(string)
 	d.Repository, _ = v.Repository.(string)
@@ -106,6 +119,16 @@ func (a *App) PackageDetail(name string) (MarketDetail, error) {
 		d.Scripts = d.Scripts || v.Scripts[s] != ""
 	}
 	return d, nil
+}
+
+// numbers are those of a version, to compare.
+func numbers(version string) []int {
+	var n []int
+	for part := range strings.SplitSeq(version, ".") {
+		v, _ := strconv.Atoi(part)
+		n = append(n, v)
+	}
+	return n
 }
 
 func npm(path string, into any) error {

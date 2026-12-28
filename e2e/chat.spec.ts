@@ -279,6 +279,8 @@ test("무엇이든 찾아 하고, 화면 모양을 바꾸고, 새 폴더를 만�
   await page.getByLabel("찾을 것").press("Enter");
   await page.getByRole("radio", { name: "어둡게" }).click();
   await page.getByRole("radio", { name: /터미널/ }).click();
+  await page.getByRole("checkbox", { name: "Mate" }).uncheck();
+  await expect(page.getByRole("radiogroup", { name: "작업 공간" }).getByRole("radio")).toHaveText(["Pi", "Agent"]);
   const background = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
   expect(await background()).toBe("rgb(12, 18, 14)");
   await page.reload();
@@ -637,8 +639,15 @@ test("Pi가 없는 컴퓨터에서 화면만으로 설치하고, 로그인하고
   await panel.getByRole("tab", { name: "Pi" }).click();
   await panel.getByRole("button", { name: "Pi 업데이트" }).click();
   await expect(panel).toContainText("지금 버전이 가장 새것입니다");
+  await panel.getByRole("button", { name: "백업" }).click();
+  await expect(panel.getByRole("status")).toContainText("pi-agent-");
+  // This Pi isn't npm's: it is left alone.
+  await panel.getByRole("button", { name: "Pi 제거" }).click();
+  await panel.getByRole("button", { name: "정말 제거" }).click();
+  await expect(page.getByRole("alert")).toContainText("npm으로 설치한 Pi가 아니어서");
+  await page.waitForTimeout(2500); // it stays until it was read
+  await page.getByRole("alert").getByRole("button", { name: "지우기" }).click();
   await expect(page.locator("footer")).toContainText("Pi 1.1.0");
-  await panel.getByRole("button", { name: "닫기" }).click();
   await expect(guide).toHaveCount(0);
   await pickFolder(page);
   await say(page, "첫 대화");
@@ -937,6 +946,9 @@ HOME=${far} PI_CODING_AGENT_DIR=${far}/agent exec sh -c "$last"
   await expect(panel).toContainText("모두 같습니다");
   expect(readFileSync(join(theirs, "skills", "review", "SKILL.md"), "utf8")).toBe("검토");
   expect(JSON.parse(readFileSync(join(theirs, "settings.json"), "utf8"))).toEqual({ theme: "dark" });
+  writeFileSync(join(theirs, "skills", "review", "SKILL.md"), "고친 검토");
+  await panel.getByRole("tab", { name: "확장·스킬" }).click();
+  await expect(panel.getByRole("region", { name: "스킬" })).toContainText("이 기기에서 복사함 · 여기서 고침");
   expect(JSON.parse(readFileSync(join(theirs, "models.json"), "utf8"))).toEqual({ providers: { own: { baseUrl: "http://x" } } });
   await panel.getByRole("button", { name: "닫기" }).click();
   await page.getByRole("button", { name: "컴퓨터 추가와 관리" }).click();

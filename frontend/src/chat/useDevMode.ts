@@ -23,6 +23,7 @@ export function useDevMode(props: {
     if (!on || !cwd) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
+    let said = "";
     let changed: string[] = [];
     let roots: string[] | undefined;
     const id = `${session} ${Math.random()}`;
@@ -42,7 +43,8 @@ export function useDevMode(props: {
           now.current.tell(`확장을 다시 읽었습니다: ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` 외 ${names.length - 3}개` : ""}`, "info");
         }
       } catch (e) {
-        if (!stopped) now.current.tell(message(e));
+        // It is tried again and again, but said once.
+        if (!stopped && said !== message(e)) now.current.tell((said = message(e)));
       }
       if (!stopped) timer = setTimeout(look, EVERY);
     };

@@ -231,6 +231,7 @@ jobs:
           go run ./cmd/build -no-ui -os darwin -arch amd64 -version "$VERSION" && mv build/bin/pi-desktop t/amd64
           scripts/pack-mac.sh "$VERSION" t/arm64 t/amd64 t/release
           cp internal/hostbin/bin/others.json t/release/hosts.json
+          go test ./internal/desktop
         env:
           VERSION: 0.1.${{ github.run_number }}
       - name: Open it

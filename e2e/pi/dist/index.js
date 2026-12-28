@@ -53,6 +53,7 @@ export class SettingsManager {
   static create = () => new SettingsManager();
   all = readSettings();
   getGlobalSettings = () => this.all;
+  getProjectSettings = () => ({});
   setSkillPaths = (skills) => (this.all.skills = skills);
   flush = async () => writeFileSync(settingsFile, JSON.stringify(this.all));
 }

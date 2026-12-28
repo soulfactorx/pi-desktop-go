@@ -316,6 +316,8 @@ func (d *daemon) handle(c *client) {
 		state := "off"
 		if p.On {
 			state = "on"
+		} else if p.Kind == "" {
+			state = "follow"
 		}
 		return protocol.Later(func() (any, error) { return askHelper("switch", expandHome(p.Cwd), p.Kind, p.Path, state) }), nil
 	}))
@@ -326,6 +328,9 @@ func (d *daemon) handle(c *client) {
 	h(protocol.BundleWriteMethod, params(func(p protocol.Bundle) (any, error) {
 		return protocol.Later(func() (any, error) { return writeBundle(p) }), nil
 	}))
+	h(protocol.DataBackupMethod, func(json.RawMessage) (any, error) {
+		return protocol.Later(func() (any, error) { return backUp() }), nil
+	})
 	h(protocol.TextRead, params(func(p protocol.TextFile) (any, error) { return readText(p.Path) }))
 	h(protocol.TextWrite, params(func(p protocol.TextFile) (any, error) {
 		return protocol.Later(func() (any, error) { return writeText(p) }), nil

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { McpServerView } from "../../../agentkit/isolation/src/mcp-presets";
 import type { MateConfig } from "../../../agentkit/runner/src/types";
+import { AutoStart } from "../AutoStart";
 import { Numbers } from "../agent/Numbers";
 import { Sure } from "../agent/parts";
 import { at, describeGrant } from "./labels";
@@ -24,6 +25,7 @@ export function Settings({ mate }: { mate: Mate }) {
           <b>쉬게 하기</b> 정한 때가 되어도 돌지 않습니다. “지금 실행”은 됩니다.
         </span>
       </label>
+      <AutoStart host={mate.host} />
       <ModelSelect host={mate.host} label="모델" otherwise="Pi의 기본 모델" value={config.model} onChange={(model) => save({ model })} />
       <Amount label="하루에 스스로 돌 수 있는 횟수" value={config.dailyRunLimit} busy={busy} onSave={(dailyRunLimit) => save({ dailyRunLimit })} />
       <Amount label="한 번의 비용 상한 (달러, 0이면 없음)" value={config.maxCostUsd} busy={busy} onSave={(maxCostUsd) => save({ maxCostUsd })} />

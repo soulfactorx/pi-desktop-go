@@ -2,7 +2,7 @@
 // knows, signing in to them, and what it loads for a folder. Run by the daemon (helper.go) with Pi's Node:
 //   pi-helper.mjs <Pi's package folder> providers | models | logout <id> | login <id> <oauth|api_key>
 //     | above <folder> <JSON list of folders over it, the nearest first>
-//     | resources <folder, or "" for the user's own> | switch <folder> <kind> <path> <on|off>
+//     | resources <folder, or "" for the user's own> | switch <folder> <kind> <path> <on|off|follow>
 // It writes JSON lines, and while signing in reads the answers the same way.
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, join, relative } from "node:path";
@@ -69,11 +69,12 @@ function about(path) {
 }
 
 async function resources(cwd) {
-  const { manager, found } = await packagesOf(cwd);
+  const { settings, manager, found } = await packagesOf(cwd);
   const scope = cwd ? "project" : "user";
+  const laid = new Set(cwd ? (settings.getProjectSettings().packages ?? []).filter((p) => p.autoload === false).map((p) => p.source) : []);
   const items = KINDS.flatMap((kind) =>
     found[kind]
-      .filter(({ metadata: m }) => m.scope === scope)
+      .filter(({ metadata: m }) => m.scope === scope && !(m.origin === "package" && laid.has(m.source)))
       .map(({ path, enabled, metadata: m }) => {
         const builtin = m.source === "builtin";
         const said = builtin || kind === "extensions" || kind === "themes" ? {} : about(path);
@@ -84,8 +85,18 @@ async function resources(cwd) {
         return { kind, path, enabled, name, description: said.description, builtin, root: whole ? dirname(path) : path, package: m.origin === "package" ? m.source : undefined };
       }),
   );
-  const packages = manager.listConfiguredPackages().filter((p) => p.scope === scope);
-  out({ answer: { items, packages: packages.map((p) => ({ source: p.source, installed: !!p.installedPath })) } });
+  const all = manager.listConfiguredPackages();
+  const packages = all.filter((p) => p.scope === scope && !laid.has(p.source));
+  // In a project the user's own packages can be chosen from otherwise. One
+  // whose path is from the user's settings on would not be found from here.
+  const over = cwd
+    ? KINDS.flatMap((kind) =>
+        found[kind]
+          .filter(({ metadata: m }) => m.origin === "package" && !m.source.startsWith(".") && !packages.some((p) => p.source === m.source))
+          .map(({ path, enabled, metadata: m }) => ({ kind, path, enabled, name: nameOf(path), package: m.source, changed: laid.has(m.source) })),
+      )
+    : [];
+  out({ answer: { items, packages: packages.map((p) => ({ source: p.source, installed: !!p.installedPath })), over } });
 }
 
 const nameOf = (path) => {
@@ -125,15 +136,23 @@ async function above(cwd, dirs) {
 /** Turns one thing on or off, as `pi config` does: with +path or -path in the settings. */
 async function switchOne(cwd, kind, path, on) {
   const { settings, found } = await packagesOf(cwd);
+  if (on === "follow") {
+    // The project has no choice of its own any more; path is the package.
+    settings.setProjectPackages((settings.getProjectSettings().packages ?? []).filter((p) => p.autoload !== false || p.source !== path));
+    return settle(settings);
+  }
   const scope = cwd ? "project" : "user";
-  const item = found[kind]?.find((r) => r.path === path && r.metadata.scope === scope);
+  const item = found[kind]?.find((r) => r.path === path && (r.metadata.scope === scope || (cwd && r.metadata.origin === "package")));
   if (!item) throw new Error("이제 없는 것입니다. 목록을 다시 여세요");
   const { metadata: m } = item;
   const pattern = m.source === "builtin" ? path : relative(m.baseDir ?? dirname(path), path);
   const with_ = (list = []) => [...list.filter((p) => p.replace(/^[!+-]/, "") !== pattern), (on === "on" ? "+" : "-") + pattern];
   const now = cwd ? settings.getProjectSettings() : settings.getGlobalSettings();
   if (m.origin === "package") {
-    const packages = (now.packages ?? []).map((p) => {
+    const own = now.packages ?? [];
+    // One of the user's packages: what is noted here goes over the user's choice.
+    const has = own.some((p) => (typeof p === "string" ? p : p.source) === m.source);
+    const packages = (has ? own : [...own, { source: m.source, autoload: false }]).map((p) => {
       const one = typeof p === "string" ? { source: p } : p;
       return one.source === m.source ? { ...one, [kind]: with_(one[kind]) } : p;
     });
@@ -143,6 +162,10 @@ async function switchOne(cwd, kind, path, on) {
     const set = { extensions: "ExtensionPaths", skills: "SkillPaths", prompts: "PromptTemplatePaths", themes: "ThemePaths" }[kind];
     settings[(cwd ? "setProject" : "set") + set](with_(now[kind]));
   }
+  await settle(settings);
+}
+
+async function settle(settings) {
   await settings.flush();
   const [error] = settings.drainErrors?.() ?? [];
   if (error) throw error.error ?? error;

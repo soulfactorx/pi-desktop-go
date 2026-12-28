@@ -17,6 +17,7 @@ import { useMate } from "./mate/useMate";
 import { Start } from "./Start";
 import { Stored, titleOf, Trash } from "./Stored";
 import { Files } from "./Files";
+import { hiddenSpaces, SPACES } from "./spaces";
 import { Edge } from "./Edge";
 import { FolderPicker } from "./FolderPicker";
 import { History } from "./History";
@@ -39,8 +40,6 @@ interface TrustQuestion {
   cwd: string;
   answer: (choice: "always" | "once" | "no" | undefined) => void;
 }
-
-const SPACES: Record<Space, string> = { "": "Pi", agent: "Agent", mate: "Mate" };
 
 const isReady = (s: PiStatus) => !!s.pi && s.node.ok;
 
@@ -92,6 +91,9 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   /** What to do with the folder that is being chosen */
   const [picking, setPicking] = useState<(folder: string) => void>();
   const [looking, setLooking] = useState(false);
+  const [hidden, setHidden] = useState(hiddenSpaces);
+  /** The one that is shown now stays, so that a notice can lead to it */
+  const spaces = (Object.keys(SPACES) as Space[]).filter((s) => s === space || !hidden.includes(s));
   const [palette, setPalette] = useState<string>();
   const offer = useRef<MenuItem[]>([]);
   const [managed, setManaged] = useState<StoredSession>();
@@ -115,6 +117,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   const first = useRef<Record<string, string>>({});
 
   const attempt = async (work: () => Promise<unknown>) => {
+    setProblem("");
     try {
       await work();
     } catch (e) {
@@ -130,7 +133,6 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
       last.current = now;
       setList(now);
       setAway("");
-      setProblem("");
     } catch (e) {
       setAway(message(e));
     }
@@ -248,6 +250,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
 
   const open = async (cwd: string, sessionFile?: string, forkFrom?: string) => {
     setPicking(undefined);
+    setProblem("");
     // Two Pis must not write to one file.
     const same = sessionFile && list?.find((s) => s.sessionFile === sessionFile && s.state === "running");
     if (same) return select(same.sessionId);
@@ -323,9 +326,14 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
       await openTerminal("pi", s.cwd, "", [s.sessionFile!]);
     });
 
-  const install = (kind: "install" | "update") => {
+  const install = (kind: "install" | "update", args?: string[]) => {
     setPi(undefined);
-    void openTerminal(kind, "~");
+    void attempt(async () => {
+      if (args && outdated) throw new Error("먼저 위의 “다시 시작”을 누르세요. 앱을 업데이트하기 전부터 돌던 데몬은 이것을 하지 못합니다");
+      // On Windows the files of a program that runs can't go.
+      if (args) for (const s of await bridge.sessions(host)) await bridge.closeSession(host, s.sessionId);
+      await openTerminal(kind, "~", "", args);
+    });
   };
 
   const begin = useRef(props.command);
@@ -358,7 +366,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     if (kind !== "install" && kind !== "update") return;
     checkHost();
     void bridge.piStatus(host).then((now) => {
-      if (isReady(now)) setPi(kind === "install" ? "login" : "pi");
+      if (isReady(now)) setPi(kind === "install" && !(status && isReady(status)) ? "login" : "pi");
     }, () => {});
   };
 
@@ -435,7 +443,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     { group: "앱", label: "파일", about: "보고, 고치고, 올리고, 내려받기", run: () => setFiles(current?.cwd ?? "") },
     { group: "앱", label: "활동", about: "모든 컴퓨터의 열린 대화와 한 일", run: () => setActivity(true) },
     { group: "앱", label: "새 창", run: () => void bridge.newWindow() },
-    ...(["", "agent", "mate"] as Space[]).filter((s) => s !== space).map((s) => ({ group: "작업 공간", label: SPACES[s], run: () => onGo({ host, space: s }) })),
+    ...(Object.keys(SPACES) as Space[]).filter((s) => s !== space).map((s) => ({ group: "작업 공간", label: SPACES[s], run: () => onGo({ host, space: s }) })),
     ...props.hosts.filter((h) => h.id !== host).map((h) => ({ group: "컴퓨터", label: h.name, run: () => onGo({ host: h.id }) })),
     { group: "앱", label: "컴퓨터 추가와 관리", run: () => setManaging(true) },
     ...(status ? Object.entries(TABS).map(([tab, label]) => ({ group: "Pi 관리", label, run: () => setPi(tab as Tab) })) : []),
@@ -488,8 +496,8 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             </button>
           )}
         </div>
-        <div className="spaces" role="radiogroup" aria-label="작업 공간">
-          {(["", "agent", "mate"] as Space[]).map((s) => (
+        {spaces.length > 1 && <div className="spaces" role="radiogroup" aria-label="작업 공간">
+          {spaces.map((s) => (
             <button key={s} role="radio" aria-checked={s === space} onClick={() => onGo({ host, space: s })}>
               {SPACES[s]}
               {s !== space && asking(s) > 0 && (
@@ -499,7 +507,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
               )}
             </button>
           ))}
-        </div>
+        </div>}
         {viewer ? (
           <p className="hint">보기 전용으로 들어왔습니다. 열린 대화를 볼 수 있습니다.</p>
         ) : (
@@ -762,7 +770,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
           onClose={() => setActivity(false)}
         />
       )}
-      {looking && <Look onClose={() => setLooking(false)} />}
+      {looking && <Look onSpaces={() => setHidden(hiddenSpaces())} onClose={() => setLooking(false)} />}
       {palette !== undefined && <Palette commands={commands()} query={palette} onClose={() => setPalette(undefined)} />}
       {trash && <Trash host={host} onChanged={() => void readHistory()} onClose={() => setTrash(false)} />}
       {managed && (

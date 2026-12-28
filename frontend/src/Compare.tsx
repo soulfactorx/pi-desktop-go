@@ -80,6 +80,7 @@ async function compare(from: string, to: string): Promise<Item[]> {
         copy: async () => {
           const whole = await bridge.readBundle(from, r.root, false);
           await bridge.writeBundle(to, { root: place, exists: b.exists, mark: b.mark, files: whole.files });
+          await bridge.copied({ host: to, root: place, from, fromRoot: r.root, mark: whole.mark });
         },
       });
   }

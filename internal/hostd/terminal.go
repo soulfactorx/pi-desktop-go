@@ -53,8 +53,14 @@ func startTerminal(p protocol.TerminalOpen, ended func()) (*terminal, error) {
 		env = os.Environ()
 	case "install": // of Pi, and of Node where that is missing
 		_, err := findNode(nil)
+		command := installCommand(err == nil)
+		if len(p.Args) > 0 {
+			if command, err = changePi(p.Args); err != nil {
+				return nil, err
+			}
+		}
 		name, args = shell()
-		args = append(args, "-c", installCommand(err == nil))
+		args = append(args, "-c", command)
 		env = os.Environ()
 	case "pi", "update", "package": // Pi's own screen, for what only it has; or Pi updating itself or its packages
 		pi, err := locatePi("")

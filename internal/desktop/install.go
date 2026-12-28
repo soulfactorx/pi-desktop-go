@@ -22,10 +22,8 @@ func Install(exe, home, data string, icon []byte) (string, error) {
 			return "", err
 		}
 	}
-	// In quotes these have a meaning; % has one everywhere.
-	quoted := strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", "$", `\\$`, "%", "%%").Replace(to)
 	entry := "[Desktop Entry]\nType=Application\nName=Pi Desktop\nComment=Pi 코딩 에이전트의 창\n" +
-		"Exec=\"" + quoted + "\"\nIcon=" + ID + "\nCategories=Development;\nStartupWMClass=" + ID + "\n"
+		"Exec=" + quoteExec(to) + "\nIcon=" + ID + "\nCategories=Development;\nStartupWMClass=" + ID + "\n"
 	for path, b := range map[string][]byte{
 		filepath.Join(data, "applications", ID+".desktop"):                     []byte(entry),
 		filepath.Join(data, "icons", "hicolor", "scalable", "apps", ID+".svg"): icon,
@@ -38,6 +36,12 @@ func Install(exe, home, data string, icon []byte) (string, error) {
 		}
 	}
 	return to, nil
+}
+
+// quoteExec writes a path for an entry's Exec: in quotes these have a
+// meaning; % has one everywhere.
+func quoteExec(path string) string {
+	return `"` + strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", "$", `\\$`, "%", "%%").Replace(path) + `"`
 }
 
 // copyProgram replaces the file: one that runs can't be written to.
