@@ -97,6 +97,8 @@ export interface SessionSummary {
   busy: boolean;
   title?: string;
   space?: Space;
+  /** Another program wrote to its file since */
+  outside?: boolean;
 }
 
 export interface PiStatus {
@@ -235,6 +237,25 @@ export interface StoredSession {
   messageCount: number;
   firstMessage: string;
   cwdMissing?: boolean;
+  /** Put aside by the user */
+  archived?: boolean;
+}
+
+export interface StoredChange {
+  what: "name" | "trash" | "archive" | "unarchive" | "restore" | "erase";
+  path?: string;
+  /** Of one in the trash */
+  id?: string;
+  name?: string;
+}
+
+/** A conversation that was thrown away. */
+export interface TrashedSession {
+  id: string;
+  deletedAt: number;
+  cwd: string;
+  name?: string;
+  firstMessage: string;
 }
 
 export interface ProjectTrust {
@@ -341,6 +362,12 @@ export const closeSession = (host: string, session: string) => call<void>("Close
 export const claimWriter = (host: string, session: string) => call<void>("ClaimWriter", host, session);
 export const answer = (host: string, session: string, reply: Record<string, unknown>) =>
   call<void>("Answer", host, session, reply);
+export const outsideSeen = (host: string, session: string) => call<void>("OutsideSeen", host, session);
+export const changeStored = (host: string, change: StoredChange) => call<void>("ChangeStored", host, change);
+export const trash = (host: string) => call<TrashedSession[]>("Trash", host);
+/** A web page of the conversation, for moveOut */
+export const exportPage = (host: string, session: string) => call<Outgoing>("ExportPage", host, session);
+export const makeDir = (host: string, path: string) => call<ListDirResult>("MakeDir", host, path);
 export const listDir = (host: string, path: string) => call<ListDirResult>("ListDir", host, path);
 
 export const notifies = () => call<boolean>("Notifies");
@@ -379,6 +406,7 @@ export interface MovePacked {
   name: string;
   summary: SessionBundleSummary;
 }
+type Outgoing = Pick<MovePacked, "id" | "size" | "name">;
 export interface MoveLook {
   summary?: SessionBundleSummary;
   /** A folder on that machine to put it in */
@@ -401,7 +429,7 @@ export const moveLook = (host: string, what: { id: string; password: string }) =
 export const moveUnpack = (host: string, what: { id: string; password: string; to: string; space: Space }) => call<SessionImportResult>("MoveUnpack", host, what);
 
 /** Gives the file to the user, and tells where it is. */
-export async function moveOut(host: string, file: MovePacked, tell: (part: number) => void): Promise<string> {
+export async function moveOut(host: string, file: Outgoing, tell: (part: number) => void): Promise<string> {
   try {
     if (isDesktop) return await call<string>("MoveSave", host, file.id, file.name);
     const parts: Uint8Array<ArrayBuffer>[] = [];

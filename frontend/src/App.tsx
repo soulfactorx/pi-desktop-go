@@ -4,14 +4,17 @@ import type { HostEntry, PiStatus, SessionSummary, Space, StoredSession, Termina
 import { Access } from "./Access";
 import { AgentPanel } from "./agent/AgentPanel";
 import { Chat } from "./chat/Chat";
-import { Modal } from "./dialogs";
-import { PiPanel, type Tab } from "./PiPanel";
+import { Modal, type MenuItem } from "./dialogs";
+import { Look } from "./Look";
+import { Palette, type Command } from "./Palette";
+import { PiPanel, TABS, type Tab } from "./PiPanel";
 import { ReportBox } from "./ReportBox";
 import { MoveIn, MoveOut } from "./Move";
 import { MatePage } from "./mate/MatePage";
 import { Nav } from "./mate/Nav";
 import { useMate } from "./mate/useMate";
 import { Start } from "./Start";
+import { Stored, titleOf, Trash } from "./Stored";
 import { FolderPicker } from "./FolderPicker";
 import { History } from "./History";
 import { Hosts, isKeyProblem, keyCommand } from "./Hosts";
@@ -33,6 +36,8 @@ interface TrustQuestion {
   cwd: string;
   answer: (choice: "always" | "once" | "no" | undefined) => void;
 }
+
+const SPACES: Record<Space, string> = { "": "Pi", agent: "Agent", mate: "Mate" };
 
 const isReady = (s: PiStatus) => !!s.pi && s.node.ok;
 
@@ -82,6 +87,11 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   const [agent, setAgent] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const [palette, setPalette] = useState<string>();
+  const offer = useRef<MenuItem[]>([]);
+  const [managed, setManaged] = useState<StoredSession>();
+  const [trash, setTrash] = useState(false);
   const [opening, setOpening] = useState("");
   /** What is shown of Pi's own matters */
   const [pi, setPi] = useState<Tab>();
@@ -136,15 +146,14 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   // The saved ones change when a conversation is opened, closed or named, or
   // a run ends; what a Pi in a terminal does is seen on coming back.
   const files = list?.map((s) => `${s.sessionFile} ${s.title} ${s.busy}`).join("\n");
+  const readHistory = useCallback(() => bridge.history(host, space).then(setHistory, () => {}), [host, space]); // an older daemon has none
   useEffect(() => {
-    const load = () => {
-      if (!document.hidden) bridge.history(host, space).then(setHistory, () => {}); // an older daemon has none
-    };
+    const load = () => void (document.hidden || readHistory());
     if (files === undefined || viewer || space === "mate") return;
     load();
     document.addEventListener("visibilitychange", load);
     return () => document.removeEventListener("visibilitychange", load);
-  }, [files, host, space, viewer]);
+  }, [files, readHistory, space, viewer]);
 
   // This page came from the version that ran then. Once another runs, it
   // loads again; what was being written is kept (Composer).
@@ -380,6 +389,36 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   }, [its, space, host, onGo]);
   const current = list?.find((s) => s.sessionId === selected);
   const openFiles = new Set(list?.map((s) => s.sessionFile));
+  const past = history.filter((s) => !openFiles.has(s.path));
+  useEffect(() => {
+    if (viewer) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.code !== "KeyK") return;
+      // In a terminal it is the shell's.
+      if ((e.target as Element).closest?.(".terminals") || document.querySelector(".veil")) return;
+      e.preventDefault();
+      setPalette("");
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [viewer]);
+  const commands = (): Command[] => [
+    ...(list ?? []).map((s) => ({ group: "열린 대화", label: s.title || "새 대화", about: s.cwd, run: () => select(s.sessionId) })),
+    ...offer.current.map((i) => ({ ...i, group: "이 대화" })),
+    ...(mates ? [] : [{ group: "앱", label: "폴더 열기", run: () => void pick() }]),
+    { group: "앱", label: "터미널", run: showTerminals },
+    { group: "앱", label: "새 창", run: () => void bridge.newWindow() },
+    ...(["", "agent", "mate"] as Space[]).filter((s) => s !== space).map((s) => ({ group: "작업 공간", label: SPACES[s], run: () => onGo({ host, space: s }) })),
+    ...props.hosts.filter((h) => h.id !== host).map((h) => ({ group: "컴퓨터", label: h.name, run: () => onGo({ host: h.id }) })),
+    { group: "앱", label: "컴퓨터 추가와 관리", run: () => setManaging(true) },
+    ...(status ? Object.entries(TABS).map(([tab, label]) => ({ group: "Pi 관리", label, run: () => setPi(tab as Tab) })) : []),
+    ...(space === "agent" ? [{ group: "앱", label: "Agent 관리", run: () => setAgent(true) }] : []),
+    { group: "앱", label: "화면 모양", about: "어둡게, 밝게, 글자 크기", run: () => setLooking(true) },
+    ...(mates ? [] : [{ group: "앱", label: "휴지통", about: "지운 대화 되살리기", run: () => setTrash(true) }]),
+    ...(afar ? [] : [{ group: "앱", label: "다른 기기에서 접속", run: () => setSharing(true) }]),
+    { group: "앱", label: "문제 알리기", run: () => setReporting(true) },
+    ...past.map((s) => ({ group: s.archived ? "보관한 대화" : "지난 대화", label: titleOf(s), about: s.cwd, disabled: s.cwdMissing || !!opening, run: () => void open(s.cwd, s.path) })),
+  ];
   const piProblem = status && !isReady(status) && (status.piError || status.node.error || "Pi를 쓸 수 없습니다");
 
   return (
@@ -388,6 +427,11 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
         <header>
           <strong>Pi Desktop</strong>
           <span>
+            {!viewer && (
+              <button className="ghost" title="무엇이든 찾기 (Ctrl+K)" aria-label="무엇이든 찾기" onClick={() => setPalette("")}>
+                ⌕
+              </button>
+            )}
             {!viewer && (
               <button className="ghost" title="터미널" aria-label="터미널" onClick={showTerminals}>
                 ›_
@@ -415,7 +459,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
         <div className="spaces" role="radiogroup" aria-label="작업 공간">
           {(["", "agent", "mate"] as Space[]).map((s) => (
             <button key={s} role="radio" aria-checked={s === space} onClick={() => onGo({ host, space: s })}>
-              {{ "": "Pi", agent: "Agent", mate: "Mate" }[s]}
+              {SPACES[s]}
             </button>
           ))}
         </div>
@@ -446,10 +490,15 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
           ))}
           {!list && !away && <p className="hint">{host === "local" ? "불러오는 중…" : "연결하는 중… 처음에는 필요한 프로그램을 보내느라 조금 걸립니다."}</p>}
           {list?.length === 0 && !viewer && !mates && <p className="hint">{space ? "Agent는 파일을 바꾸거나 명령을 실행하기 전에 묻고, 알게 된 것을 기억합니다. " : ""}폴더를 열면 대화가 시작됩니다.</p>}
-          {!mates && <History list={history.filter((s) => !openFiles.has(s.path))} disabled={!!opening} onOpen={(s) => void open(s.cwd, s.path)} />}
+          {!mates && <History list={past} disabled={!!opening} onOpen={(s) => void open(s.cwd, s.path)} onManage={viewer ? undefined : setManaged} />}
           {!mates && !viewer && list && (
             <button className="ghost arrive" title="다른 컴퓨터에서 “다른 컴퓨터로 옮기기”로 만든 파일을 엽니다" disabled={!!opening} onClick={() => arrival.current!.click()}>
               옮겨 온 대화 열기
+            </button>
+          )}
+          {!mates && !viewer && list && (
+            <button className="ghost arrive" onClick={() => setTrash(true)}>
+              휴지통
             </button>
           )}
           <input ref={arrival} type="file" aria-label="옮겨 온 파일" hidden onChange={(e) => (setArriving(e.target.files?.[0]), (e.target.value = ""))} />
@@ -478,6 +527,9 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             다른 기기에서 접속
           </button>
         )}
+        <button className="ghost" title="밝기, 색, 글자 크기" onClick={() => setLooking(true)}>
+          화면 모양
+        </button>
         {!viewer && (
           <button className="ghost" onClick={() => setReporting(true)}>
             문제 알리기
@@ -556,6 +608,9 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             onOpen={open}
             onRestart={restart}
             onLogin={() => setPi("login")}
+            onSettings={() => setPi("settings")}
+            onPalette={(query = "") => setPalette(query)}
+            offer={offer}
             onTerminal={(kind, cwd) => void openTerminal(kind, cwd)}
             onChanged={() => void refresh()}
             onMove={setLeaving}
@@ -625,6 +680,28 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             void open(cwd, sessionFile);
           }}
           onClose={() => setArriving(undefined)}
+        />
+      )}
+      {looking && <Look onClose={() => setLooking(false)} />}
+      {palette !== undefined && <Palette commands={commands()} query={palette} onClose={() => setPalette(undefined)} />}
+      {trash && <Trash host={host} onChanged={() => void readHistory()} onClose={() => setTrash(false)} />}
+      {managed && (
+        <Stored
+          host={host}
+          session={managed}
+          onOpen={() => {
+            setManaged(undefined);
+            void open(managed.cwd, managed.path);
+          }}
+          onMove={() => {
+            setManaged(undefined);
+            setLeaving(managed.path);
+          }}
+          onDone={() => {
+            setManaged(undefined);
+            void readHistory();
+          }}
+          onClose={() => setManaged(undefined)}
         />
       )}
       {agent && <AgentPanel host={host} onClose={() => setAgent(false)} />}

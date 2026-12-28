@@ -4,6 +4,7 @@ import { message } from "../text";
 import { touch } from "../touch";
 import { APP_COMMANDS, completionAt, filePicks, fileText, findCommands, leavesText, type Completion } from "./input";
 import { MAX_PICTURES, readPicture, type Picture } from "./images";
+import { withQuote } from "./quote";
 import type { PiCommand } from "./useInfo";
 
 const LISTED = 50;
@@ -13,8 +14,8 @@ export function Composer(props: {
   cwd: string;
   /** Where the unsent text is kept: a phone drops pages it needs the room of */
   draft: string;
-  /** A text to write on, taken in when it changes */
-  fill?: { text: string };
+  /** A text to write on, taken in when it changes; quote puts it under what is there */
+  fill?: { text: string; quote?: boolean };
   disabled: boolean;
   running: boolean;
   commands: PiCommand[];
@@ -53,7 +54,12 @@ export function Composer(props: {
 
   useEffect(() => {
     if (!props.fill) return;
-    setText(props.fill.text);
+    const { text: given, quote } = props.fill;
+    setText((now) => {
+      const next = quote ? withQuote(now, given) : given;
+      caret.current = next.length;
+      return next;
+    });
     area.current?.focus();
   }, [props.fill]);
 
@@ -87,7 +93,7 @@ export function Composer(props: {
       : asked?.kind === "file"
         ? files.map((f) => ({ text: fileText(f, asked.query), label: f, note: undefined }))
         : [];
-  useEffect(() => list.current?.querySelector(".at")?.scrollIntoView({ block: "nearest" }), [at]);
+  useEffect(() => void list.current?.querySelector(".at")?.scrollIntoView({ block: "nearest" }), [at]);
 
   const pick = (insert: string) => {
     const end = area.current!.selectionEnd;

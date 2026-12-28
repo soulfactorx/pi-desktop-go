@@ -283,6 +283,34 @@ func (a *App) History(host, space string) ([]protocol.StoredSession, error) {
 	return ask[[]protocol.StoredSession](a, host, protocol.SessionHistory, protocol.HistoryParams{Limit: 500, Space: space}, time.Minute)
 }
 
+// MakeDir makes a folder and lists what is in it.
+func (a *App) MakeDir(host, path string) (protocol.ListDirResult, error) {
+	return ask[protocol.ListDirResult](a, host, protocol.FsMakeDir, protocol.ListDirParams{Path: path}, quick)
+}
+
+// ChangeStored names, puts aside or throws away a saved conversation, or
+// takes one back.
+func (a *App) ChangeStored(host string, p protocol.StoredChange) error {
+	_, err := ask[any](a, host, protocol.StoredChangeMethod, p, time.Minute)
+	return err
+}
+
+// Trash lists the conversations that were thrown away.
+func (a *App) Trash(host string) ([]protocol.TrashedSession, error) {
+	return ask[[]protocol.TrashedSession](a, host, protocol.StoredTrash, nil, time.Minute)
+}
+
+// ExportPage makes a web page of a conversation, for MoveRead and MoveSave.
+func (a *App) ExportPage(host, session string) (protocol.MovePacked, error) {
+	return ask[protocol.MovePacked](a, host, protocol.SessionExport, protocol.SessionRef{SessionID: session}, 5*time.Minute)
+}
+
+// OutsideSeen lets the user go on with a conversation another program wrote to.
+func (a *App) OutsideSeen(host, session string) error {
+	_, err := ask[any](a, host, protocol.SessionOutsideSeen, protocol.SessionRef{SessionID: session}, quick)
+	return err
+}
+
 // SearchFiles finds files under a folder, for @ in the composer.
 func (a *App) SearchFiles(host, cwd, query string) (protocol.SearchResult, error) {
 	return ask[protocol.SearchResult](a, host, protocol.FsSearch, protocol.SearchParams{Cwd: cwd, Query: query}, quick)

@@ -407,6 +407,9 @@ func (d *daemon) handle(c *client) {
 	h(protocol.FsListDir, params(func(p protocol.ListDirParams) (any, error) {
 		return protocol.Later(func() (any, error) { return listDir(p.Path) }), nil
 	}))
+	h(protocol.FsMakeDir, params(func(p protocol.ListDirParams) (any, error) {
+		return protocol.Later(func() (any, error) { return makeDir(p.Path) }), nil
+	}))
 	h(protocol.FsSearch, params(func(p protocol.SearchParams) (any, error) {
 		return protocol.Later(func() (any, error) { return d.search.find(p) }), nil
 	}))
@@ -415,6 +418,26 @@ func (d *daemon) handle(c *client) {
 			p.SessionDir = filepath.Join(agentHome(), "sessions")
 		}
 		return protocol.Later(func() (any, error) { return d.history.list(p), nil }), nil
+	}))
+	h(protocol.StoredChangeMethod, params(func(p protocol.StoredChange) (any, error) {
+		return protocol.Later(func() (any, error) { return d.changeStored(p) }), nil
+	}))
+	h(protocol.StoredTrash, func(json.RawMessage) (any, error) {
+		return protocol.Later(func() (any, error) { return listTrash(), nil }), nil
+	})
+	h(protocol.SessionExport, params(func(p protocol.SessionRef) (any, error) {
+		s, err := d.session(p.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		return protocol.Later(s.exportPage), nil
+	}))
+	h(protocol.SessionOutsideSeen, params(func(p protocol.SessionRef) (any, error) {
+		s, err := d.session(p.SessionID)
+		if err == nil {
+			s.setOutside(false)
+		}
+		return nil, err
 	}))
 	h(protocol.TrustGet, params(func(p protocol.TrustSetParams) (any, error) { return projectTrust(p.Cwd) }))
 	h(protocol.TrustSet, params(func(p protocol.TrustSetParams) (any, error) {
@@ -519,6 +542,21 @@ func (d *daemon) open(c *client, p protocol.OpenParams) (any, error) {
 	}()
 	d.logf("세션 시작 %s cwd=%s pi=%s", s.id, p.Cwd, pi.Version)
 	return protocol.OpenResult{Session: s.summary()}, nil
+}
+
+// makeDir makes a folder, with those it is in, and tells where it is.
+func makeDir(path string) (any, error) {
+	path = expandHome(strings.TrimSpace(path))
+	if path == "" {
+		return nil, protocol.Errorf(protocol.CodeInvalidParams, "폴더의 경로를 적으세요")
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(userHome(), path)
+	}
+	if err := os.MkdirAll(path, 0o777); err != nil {
+		return nil, fmt.Errorf("폴더를 만들지 못했습니다: %w", err)
+	}
+	return listDir(path)
 }
 
 // maxDirs is how many folders of one folder are listed.

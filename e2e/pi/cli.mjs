@@ -27,6 +27,7 @@ let model = { id: "one", name: "모델 하나", provider: "fake", input: ["text"
 const models = [model, { id: "two", name: "모델 둘", provider: "fake", input: ["text"] }];
 let thinking = "medium";
 let name = "";
+let compacts = true;
 const argument = (flag) => process.argv[process.argv.indexOf(flag) + 1];
 
 // Conversations are kept as Pi keeps them, so that the app's list has them.
@@ -90,6 +91,10 @@ async function prompt(text, images = []) {
       out({ type: "extension_ui_request", id: "q2", method: "select", title: "[승인 요청] bash · 실행 · 명령 실행\nnpm test", options });
     });
     await say(`답: ${reply.value}, ${process.env.PI_DESKTOP_AGENT_HOME ? "agent" : "pi"}`, 5);
+  } else if (text === "오류") {
+    out({ type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 2000, errorMessage: "529" });
+    await sleep(500);
+    out({ type: "auto_retry_end", success: false, attempt: 1, finalError: "529" });
   } else if (text === "죽어") {
     process.stderr.write("fake-pi: 일부러 끝냄\n");
     process.exit(7);
@@ -103,7 +108,7 @@ createInterface({ input: process.stdin })
     const c = JSON.parse(line);
     const answer = (data) => out({ id: c.id, type: "response", command: c.type, success: true, data });
     if (c.type === "extension_ui_response") answers.get(c.id)?.(c);
-    else if (c.type === "get_state") answer({ sessionFile: file, sessionName: name, model, thinkingLevel: thinking });
+    else if (c.type === "get_state") answer({ sessionFile: file, sessionName: name, model, thinkingLevel: thinking, autoCompactionEnabled: compacts });
     else if (c.type === "get_available_thinking_levels") answer({ levels: ["off", "medium", "high"] });
     else if (c.type === "get_session_stats") answer({ cost: 0.5, contextUsage: { tokens: 1000, contextWindow: 200000, percent: 12.4 } });
     else if (c.type === "get_commands") answer({ commands: [{ name: "skill:그림", description: "그림을 그립니다", source: "skill" }, { name: "desktop:tree", source: "extension" }] });
@@ -117,6 +122,21 @@ createInterface({ input: process.stdin })
     } else if (c.type === "set_session_name") {
       name = c.name;
       save();
+      answer();
+    } else if (c.type === "set_auto_compaction") {
+      compacts = c.enabled;
+      answer();
+    } else if (c.type === "export_html") {
+      writeFileSync(c.outputPath, `<!doctype html><title>${name}</title>${messages.length}`);
+      answer({ path: c.outputPath });
+    } else if (c.type === "clone") {
+      file = join(dir, `${process.pid}-clone.jsonl`);
+      save();
+      answer({ cancelled: false });
+    } else if (c.type === "bash") {
+      answers.set("bash", () => answer({ output: "", cancelled: true, truncated: false }));
+    } else if (c.type === "abort_bash") {
+      answers.get("bash")();
       answer();
     } else if (c.type === "get_tree") {
       const nodes = messages.map((message, i) => ({ entry: { type: "message", id: `e${i}`, parentId: i ? `e${i - 1}` : null, timestamp: String(i).padStart(4, "0"), message }, children: [] }));
