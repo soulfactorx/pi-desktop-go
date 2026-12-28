@@ -10,7 +10,7 @@ import { Settings } from "./Settings";
 import { SignIn } from "./SignIn";
 import { message } from "./text";
 
-const TABS = { pi: "Pi", login: "로그인", models: "내 모델", settings: "설정", resources: "확장·스킬", market: "둘러보기", compare: "복사" };
+export const TABS = { pi: "Pi", login: "로그인", models: "내 모델", settings: "설정", resources: "확장·스킬", market: "둘러보기", compare: "복사" };
 export type Tab = keyof typeof TABS;
 
 /** Pi's own matters on one machine: its version, sign-ins, models, settings and what is added to it. */

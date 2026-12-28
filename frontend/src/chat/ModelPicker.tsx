@@ -9,6 +9,8 @@ export function ModelPicker(props: {
   host: string;
   session: string;
   current?: Model;
+  /** What to look for at first */
+  query?: string;
   /** Has Pi look for new sign-ins first */
   reread: () => Promise<void>;
   onDone: () => void;
@@ -17,7 +19,7 @@ export function ModelPicker(props: {
 }) {
   const { host, session } = props;
   const [models, setModels] = useState<Model[]>();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(props.query ?? "");
   const [at, setAt] = useState(0);
   const [problem, setProblem] = useState("");
   /** Enter was pressed before the models came */
@@ -54,7 +56,7 @@ export function ModelPicker(props: {
     setEarly(false);
     if (rows[at]) void choose(rows[at]);
   });
-  useEffect(() => list.current?.querySelector(".at")?.scrollIntoView({ block: "nearest" }), [at]);
+  useEffect(() => void list.current?.querySelector(".at")?.scrollIntoView({ block: "nearest" }), [at]);
 
   let index = -1;
   return (

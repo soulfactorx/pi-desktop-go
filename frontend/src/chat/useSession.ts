@@ -40,6 +40,6 @@ export function applyBatch(view: View, batch: Batch): View {
 export function useSession(host: string, session: string) {
   const [view, setView] = useState<View>({ chat: initialChatState, loaded: false, snapshots: 0 });
   useEffect(() => follow(host, session, (batch) => setView((v) => applyBatch(v, batch))), [host, session]);
-  const tell = useCallback((text: string) => setView((v) => ({ ...v, chat: addNotice(v.chat, "error", text) })), []);
+  const tell = useCallback((text: string, level: "info" | "error" = "error") => setView((v) => ({ ...v, chat: addNotice(v.chat, level, text) })), []);
   return { ...view, tell };
 }

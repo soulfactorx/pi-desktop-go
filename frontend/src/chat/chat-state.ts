@@ -465,6 +465,12 @@ export function snapshotState(messages: unknown[], lastSeq: number, running: boo
 }
 
 /** Puts in a notice that is no event of Pi's: a prompt it refused, say. */
+/** Whether the last question got an error for an answer, and no more tries follow. */
+export function lastFailed({ items, running }: ChatState): boolean {
+  const last = items.findLast((i) => i.kind !== "notice" || i.key.startsWith("r") && i.level === "error");
+  return !running && (last?.kind === "notice" || (last?.kind === "assistant" && last.stopReason === "error"));
+}
+
 export function addNotice(state: ChatState, level: "info" | "error", text: string): ChatState {
   return { ...state, items: [...state.items, { kind: "notice", key: `n${Date.now()}-${state.items.length}`, level, text }] };
 }

@@ -17,6 +17,16 @@ export const APP_COMMANDS: PiCommand[] = [
   { name: "new", description: "같은 폴더에서 새 대화를 엽니다", source: "app" },
   { name: "name", description: "대화의 이름을 바꿉니다", source: "app" },
   { name: "login", description: "구독 계정이나 API 키로 로그인합니다", source: "app" },
+  { name: "session", description: "쓴 토큰과 비용, 대화 파일을 봅니다", source: "app" },
+  { name: "resume", description: "다른 대화를 찾아 엽니다", source: "app" },
+  { name: "fork", description: "앞의 질문에서 새 대화로 나눕니다 (갈래에서 고릅니다)", source: "app" },
+  { name: "clone", description: "지금까지의 대화를 새 대화로 하나 더 만듭니다", source: "app" },
+  { name: "copy", description: "마지막 답을 복사합니다", source: "app" },
+  { name: "export", description: "대화를 HTML 파일로 저장합니다", source: "app" },
+  { name: "thinking", description: "생각 수준을 바꿉니다 (off, low, medium, high…)", source: "app" },
+  { name: "settings", description: "Pi의 설정을 엽니다", source: "app" },
+  { name: "logout", description: "로그인한 곳을 보고 로그아웃합니다", source: "app" },
+  { name: "hotkeys", description: "할 수 있는 일을 모두 봅니다 (Ctrl+K)", source: "app" },
   { name: "reload", description: "설정·확장·스킬·프롬프트를 다시 읽습니다", source: "app" },
 ];
 

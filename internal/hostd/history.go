@@ -85,7 +85,7 @@ func (h *history) list(p protocol.HistoryParams) []protocol.StoredSession {
 		p.Limit = historyLimit
 	}
 	found = found[:min(len(found), p.Limit)]
-	there := map[string]bool{}
+	there, aside := map[string]bool{}, archived()
 	for i := range found {
 		cwd := found[i].Cwd
 		ok, known := there[cwd]
@@ -94,7 +94,7 @@ func (h *history) list(p protocol.HistoryParams) []protocol.StoredSession {
 			ok = err == nil && st.IsDir()
 			there[cwd] = ok
 		}
-		found[i].CwdMissing = !ok
+		found[i].CwdMissing, found[i].Archived = !ok, aside[found[i].Path] > 0
 	}
 	return found
 }

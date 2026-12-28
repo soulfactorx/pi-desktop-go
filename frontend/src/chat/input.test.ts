@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { matches, timeAgo } from "../text";
 import { completionAt, filePicks, fileText, findCommands, parse } from "./input";
+import { withQuote } from "./quoting";
 import { groupModels } from "./models";
 
 test("what a text asks for", () => {
@@ -48,4 +49,10 @@ test("texts", () => {
   expect(matches("b  a", ["xa", undefined, "B"])).toBe(true);
   const now = new Date(2026, 11, 25, 12).getTime();
   expect([0, 5, 90, 60 * 24 * 3, 60 * 24 * 30].map((m) => timeAgo(now - m * 60_000, now))).toEqual(["방금", "5분 전", "1시간 전", "3일 전", "11월 25일"]);
+});
+
+test("a quotation goes under what is written", () => {
+  expect(withQuote("", " a\r\n\r\nb ")).toBe("> a\n>\n> b\n\n");
+  expect(withQuote("앞 \n", "a")).toBe("앞\n\n> a\n\n");
+  expect(withQuote("앞", "  ")).toBe("앞");
 });

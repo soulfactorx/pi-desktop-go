@@ -45,7 +45,12 @@ const (
 	SessionClaimWriter = "session.claimWriter"
 	SessionSnapshot    = "session.snapshot" // not in pi-desktop
 	SessionHistory     = "session.history"
+	SessionExport      = "session.export"      // the four are not in pi-desktop
+	SessionOutsideSeen = "session.outsideSeen" // go on in spite of what another program wrote
+	StoredChangeMethod = "stored.change"
+	StoredTrash        = "stored.trash"
 	FsListDir          = "fs.listDir"
+	FsMakeDir          = "fs.makeDir"
 	FsSearch           = "fs.search"
 	TrustGet           = "trust.get"
 	TrustSet           = "trust.set"
@@ -153,6 +158,7 @@ type SessionSummary struct {
 	Busy        bool   `json:"busy"`
 	Title       string `json:"title,omitempty"`
 	Space       string `json:"space,omitempty"`
+	Outside     bool   `json:"outside,omitempty"` // another program wrote to its file
 }
 
 type OpenResult struct {
@@ -278,6 +284,25 @@ type StoredSession struct {
 	MessageCount      int    `json:"messageCount"`
 	FirstMessage      string `json:"firstMessage"`
 	CwdMissing        bool   `json:"cwdMissing,omitempty"` // the folder is gone: Pi can't open it
+	Archived          bool   `json:"archived,omitempty"`   // put aside by the user
+}
+
+// StoredChange does something with a saved conversation: name, trash,
+// archive and unarchive one by its path; restore and erase one in the trash
+// by its id, and erase all of them without one.
+type StoredChange struct {
+	What string `json:"what"`
+	Path string `json:"path,omitempty"`
+	ID   string `json:"id,omitempty"`
+	Name string `json:"name,omitempty"`
+}
+
+type TrashedSession struct {
+	ID           string `json:"id"`
+	DeletedAt    int64  `json:"deletedAt"`
+	Cwd          string `json:"cwd"`
+	Name         string `json:"name,omitempty"`
+	FirstMessage string `json:"firstMessage"`
 }
 
 type SearchParams struct {

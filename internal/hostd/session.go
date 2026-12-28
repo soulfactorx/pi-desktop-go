@@ -54,6 +54,8 @@ type session struct {
 	exited  bool
 	exit    piExit
 	busy    bool
+	active  time.Time // when Pi last did something
+	outside bool      // another program wrote to the file since
 	name    string
 	open    int64                  // the event that began a message still being written, or 0
 	first   string                 // the first question, for a title
@@ -114,6 +116,7 @@ func (s *session) start(p protocol.OpenParams, pi *protocol.PiLocation, node nod
 	}
 	s.moved(st)
 	go s.watchDiagnostics()
+	go s.watchOutside()
 	return nil
 }
 
@@ -225,6 +228,7 @@ func (s *session) send(cmd command) (protocol.Later, error) {
 func (s *session) answered(r *response) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.active = time.Now()
 	r.seq, r.busy = s.journal.seq, s.busy
 	if s.open > 0 { // Pi's messages don't have this one yet
 		r.seq = s.open - 1
@@ -311,6 +315,7 @@ func (s *session) record(raw json.RawMessage) {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.active = time.Now()
 	switch head.Type {
 	case "agent_start":
 		s.busy = true
@@ -473,7 +478,7 @@ func (s *session) summary() protocol.SessionSummary {
 
 func (s *session) summaryLocked() protocol.SessionSummary {
 	v := protocol.SessionSummary{SessionID: s.id, Cwd: s.cwd, State: "running", LastSeq: s.journal.seq, SessionFile: s.file,
-		PiVersion: s.piVer, StartedAt: s.started.UnixMilli(), PendingUI: len(s.order), Busy: s.busy, Title: s.name, Space: s.space}
+		PiVersion: s.piVer, StartedAt: s.started.UnixMilli(), PendingUI: len(s.order), Busy: s.busy, Title: s.name, Space: s.space, Outside: s.outside}
 	if v.Title == "" {
 		v.Title = s.first
 	}

@@ -8,6 +8,7 @@ export function FolderPicker(props: { host: string; onPick: (path: string) => vo
   const [typed, setTyped] = useState("");
   const [problem, setProblem] = useState("");
 
+  const [naming, setNaming] = useState(false);
   const [going, setGoing] = useState(true);
   const latest = useRef(0);
 
@@ -30,6 +31,16 @@ export function FolderPicker(props: { host: string; onPick: (path: string) => vo
     return there;
   };
 
+  const make = async () => {
+    try {
+      const made = await bridge.makeDir(props.host, at && !/^([/\\~]|[a-z]:)/i.test(typed) ? join(typed) : typed);
+      setNaming(false);
+      await go(made.path);
+    } catch (e) {
+      setProblem(message(e));
+    }
+  };
+
   // What is typed counts, also when it was not gone to yet.
   const pick = async () => {
     const path = typed === at?.path ? typed : await go(typed);
@@ -45,11 +56,11 @@ export function FolderPicker(props: { host: string; onPick: (path: string) => vo
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void go(typed);
+            void (naming ? make() : go(typed));
           }}
         >
-          <input autoFocus aria-label="폴더 경로" value={typed} onChange={(e) => setTyped(e.target.value)} spellCheck={false} />
-          <button>이동</button>
+          <input autoFocus aria-label={naming ? "새 폴더 이름" : "폴더 경로"} placeholder={naming ? "새 폴더 이름" : ""} value={typed} onChange={(e) => setTyped(e.target.value)} spellCheck={false} />
+          <button>{naming ? "만들기" : "이동"}</button>
         </form>
         {problem && <p className="problem">{problem}</p>}
         <ul>
@@ -68,8 +79,17 @@ export function FolderPicker(props: { host: string; onPick: (path: string) => vo
           {at?.truncated && <li className="hint">폴더가 많아 앞부분만 보입니다. 경로를 직접 쓰세요.</li>}
         </ul>
         <div className="actions">
+          <button
+            disabled={!at}
+            onClick={() => {
+              setNaming(!naming);
+              setTyped(naming ? at!.path : "");
+            }}
+          >
+            {naming ? "만들지 않기" : "새 폴더"}
+          </button>
           <button onClick={props.onCancel}>취소</button>
-          <button className="primary" disabled={!at || going} onClick={() => void pick()}>
+          <button className="primary" disabled={!at || going || naming} onClick={() => void pick()}>
             이 폴더 열기
           </button>
         </div>

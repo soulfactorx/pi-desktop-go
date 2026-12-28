@@ -46,10 +46,10 @@ export function TerminalView(props: { host: string; id: string; /** Opened by th
     const el = place.current!;
     const css = getComputedStyle(document.documentElement);
     const color = (name: string) => css.getPropertyValue(name).trim();
-    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    const dark = document.documentElement.dataset.scheme === "dark";
     const term = new Terminal({
       fontFamily: 'ui-monospace, "SF Mono", Consolas, "D2Coding", "Noto Sans Mono CJK KR", monospace',
-      fontSize: touch ? 12 : 13,
+      fontSize: parseInt(color("--code")) - (touch ? 1 : 0),
       scrollback: 5000,
       minimumContrastRatio: 4.5,
       theme: {
