@@ -61,8 +61,10 @@ async function page() {
 try {
   let p = await page();
   await p.getByRole("button", { name: "폴더 열기" }).click();
-  await p.getByLabel("폴더 경로").fill(join(home, "work"));
-  await p.getByRole("button", { name: "이 폴더 열기" }).click();
+  // Windows' own dialog, which has the focus
+  await wait(4000);
+  screen("folder.png");
+  shell(`Set-Clipboard '${join(home, "work")}'; Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep 1; [Windows.Forms.SendKeys]::SendWait('{ENTER}')`);
   await p.getByLabel("메시지", { exact: true }).fill("안녕");
   await p.getByLabel("메시지", { exact: true }).press("Enter");
   await p.getByRole("log").getByText("메아리: 안녕").waitFor();
