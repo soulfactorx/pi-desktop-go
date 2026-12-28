@@ -67,6 +67,11 @@ func startTerminal(p protocol.TerminalOpen, ended func()) (*terminal, error) {
 		}
 		name, args = node.path, append(caArgs(node.version), pi.CliPath)
 		switch {
+		case p.Kind == "pi" && len(p.Args) > 0: // with a conversation of the app's to go on with
+			if len(p.Args) != 1 || !filepath.IsAbs(p.Args[0]) || !isFile(p.Args[0]) {
+				return nil, protocol.Errorf(protocol.CodeInvalidParams, "대화 파일을 찾을 수 없습니다")
+			}
+			args = append(args, "--session", p.Args[0])
 		case p.Kind == "pi":
 			args = append(args, "--no-session")
 		case p.Kind == "update":

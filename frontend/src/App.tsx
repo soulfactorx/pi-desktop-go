@@ -17,6 +17,7 @@ import { useMate } from "./mate/useMate";
 import { Start } from "./Start";
 import { Stored, titleOf, Trash } from "./Stored";
 import { Files } from "./Files";
+import { Edge } from "./Edge";
 import { FolderPicker } from "./FolderPicker";
 import { History } from "./History";
 import { Hosts, isKeyProblem, keyCommand } from "./Hosts";
@@ -88,7 +89,8 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   const [managing, setManaging] = useState(false);
   const [agent, setAgent] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const [picking, setPicking] = useState(false);
+  /** What to do with the folder that is being chosen */
+  const [picking, setPicking] = useState<(folder: string) => void>();
   const [looking, setLooking] = useState(false);
   const [palette, setPalette] = useState<string>();
   const offer = useRef<MenuItem[]>([]);
@@ -244,8 +246,8 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     return choice && (choice === "always" ? {} : { trust: choice === "once" ? "yes" : "no" });
   };
 
-  const open = async (cwd: string, sessionFile?: string) => {
-    setPicking(false);
+  const open = async (cwd: string, sessionFile?: string, forkFrom?: string) => {
+    setPicking(undefined);
     // Two Pis must not write to one file.
     const same = sessionFile && list?.find((s) => s.sessionFile === sessionFile && s.state === "running");
     if (same) return select(same.sessionId);
@@ -253,7 +255,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     try {
       const trust = await trustFor(cwd);
       if (!trust) return;
-      const session = await bridge.openSession(host, { cwd, sessionFile, space, ...trust });
+      const session = await bridge.openSession(host, { cwd, sessionFile, forkFrom, space, ...trust });
       select(session.sessionId);
       await refresh();
     } catch (e) {
@@ -281,12 +283,12 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     }
   };
 
-  const pick = async () => {
-    if (!bridge.pickFolder) return setPicking(true);
+  const pick = async (then: (folder: string) => Promise<void> = open) => {
+    if (!bridge.pickFolder) return setPicking(() => (folder: string) => void then(folder));
     const choose = bridge.pickFolder;
     await attempt(async () => {
       const folder = await choose();
-      if (folder) await open(folder);
+      if (folder) await then(folder);
     });
   };
 
@@ -309,6 +311,16 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
       setTerminals((all) => [...all, opened]);
       setTerminal(opened.id);
       setPanel(true);
+    });
+
+  /** Two Pis must not write to one file: the app's is closed first. */
+  const toTerminal = (s: SessionSummary) =>
+    attempt(async () => {
+      if (outdated) throw new Error("먼저 위의 “다시 시작”을 누르세요. 앱을 업데이트하기 전부터 돌던 데몬은 이것을 하지 못합니다");
+      await bridge.closeSession(host, s.sessionId);
+      select("");
+      await refresh();
+      await openTerminal("pi", s.cwd, "", [s.sessionFile!]);
     });
 
   const install = (kind: "install" | "update") => {
@@ -342,6 +354,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     setSignedIn((n) => n + 1);
     const kind = terminals.find((t) => t.id === id)?.kind;
     if (kind === "package") setPi("resources");
+    if (kind === "pi") void readHistory();
     if (kind !== "install" && kind !== "update") return;
     checkHost();
     void bridge.piStatus(host).then((now) => {
@@ -398,15 +411,22 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   useEffect(() => {
     if (viewer) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.code !== "KeyK") return;
       // In a terminal it is the shell's.
       if ((e.target as Element).closest?.(".terminals") || document.querySelector(".veil")) return;
+      const step = { ArrowUp: -1, ArrowDown: 1 }[e.code];
+      if (step && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && list?.length && !mates) {
+        e.preventDefault();
+        const at = list.findIndex((s) => s.sessionId === selected);
+        return select(list[at < 0 ? 0 : (at + step + list.length) % list.length]!.sessionId);
+      }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.code !== "KeyK") return;
       e.preventDefault();
       setPalette("");
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [viewer]);
+  }, [viewer, list, selected, select, mates]);
+  const asking = (of: Space) => everything?.filter((s) => (s.space ?? "") === of && s.pendingUi > 0).length ?? 0;
   const commands = (): Command[] => [
     ...(list ?? []).map((s) => ({ group: "열린 대화", label: s.title || "새 대화", about: s.cwd, run: () => select(s.sessionId) })),
     ...offer.current.map((i) => ({ ...i, group: "이 대화" })),
@@ -472,6 +492,11 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
           {(["", "agent", "mate"] as Space[]).map((s) => (
             <button key={s} role="radio" aria-checked={s === space} onClick={() => onGo({ host, space: s })}>
               {SPACES[s]}
+              {s !== space && asking(s) > 0 && (
+                <b className="count" title={`답을 기다리는 대화 ${asking(s)}개`}>
+                  {asking(s)}
+                </b>
+              )}
             </button>
           ))}
         </div>
@@ -564,6 +589,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
           </footer>
         )}
       </aside>
+      <Edge />
       <main>
         {away && (
           <div className="banner error" role="alert">
@@ -637,6 +663,8 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             onTerminal={(kind, cwd) => void openTerminal(kind, cwd)}
             onChanged={() => void refresh()}
             onMove={setLeaving}
+            onElsewhere={(file) => void pick((folder) => open(folder, undefined, file))}
+            onToTerminal={space ? undefined : () => current?.sessionFile && void toTerminal(current)}
             onFiles={setFiles}
             onBack={() => select("")}
           />
@@ -657,7 +685,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
           />
         )}
       </main>
-      {picking && <FolderPicker host={host} onPick={(d) => void open(d)} onCancel={() => setPicking(false)} />}
+      {picking && <FolderPicker host={host} onPick={picking} onCancel={() => setPicking(undefined)} />}
       {managing && <Hosts hosts={props.hosts} onChanged={props.onHostsChanged} onGo={onGo} onClose={() => setManaging(false)} />}
       {pi && status && (
         <PiPanel

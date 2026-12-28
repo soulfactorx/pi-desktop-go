@@ -59,7 +59,9 @@ input, textarea { font: inherit; color: inherit; background: var(--bg); border: 
 .hint { color: var(--soft); }
 .problem { color: var(--bad); margin: 4px 0; }
 
-.app { display: grid; grid-template-columns: 250px minmax(0, 1fr); height: 100%; }
+.app { display: grid; grid-template-columns: var(--list, 250px) minmax(0, 1fr); height: 100%; position: relative; }
+.edge { position: absolute; top: 0; bottom: 0; left: calc(var(--list, 250px) - 4px); width: 8px; cursor: col-resize; touch-action: none; z-index: 1; }
+.edge:hover, .edge:focus-visible { background: var(--line); outline: 0; }
 .sidebar { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; padding: 12px 10px; min-height: 0; }
 .sidebar header { display: flex; justify-content: space-between; align-items: center; padding-left: 6px; }
 .sidebar nav { flex: 1; overflow-y: auto; }
@@ -72,6 +74,7 @@ input, textarea { font: inherit; color: inherit; background: var(--bg); border: 
 .hosts select, .report select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; }
 .spaces { display: flex; background: var(--raised); border-radius: 8px; padding: 2px; }
 .spaces button { flex: 1; border: 0; background: none; color: var(--soft); }
+.count { margin-left: 5px; padding: 0 5px; border-radius: 8px; background: var(--bad); color: var(--bg); font-size: 11px; }
 .spaces button[aria-checked="true"] { background: var(--bg); color: var(--text); font-weight: 600; }
 .question pre { margin: 6px 0; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; max-height: 30vh; overflow: auto; }
 .question button small { display: block; opacity: 0.75; overflow-wrap: anywhere; }
@@ -380,7 +383,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
   .app:not(.open) main { order: -1; }
   .app:not(.open) .empty, .app:not(.open) .mate { display: none; }
   .app.open { grid-template-rows: minmax(0, 1fr); }
-  .app.open .sidebar { display: none; }
+  .app.open .sidebar, .edge { display: none; }
   .sidebar { border-right: 0; padding: 14px; }
   .sidebar .primary { padding: 11px; }
   .entry > button:first-child { padding: 10px 6px; }
