@@ -2,7 +2,7 @@
 // Pi that npm installed and talks with it, and an older one becomes the new one.
 //   node windows.mjs <version> <folder with older and release>
 import { execFileSync, spawn } from "node:child_process";
-import { cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -114,10 +114,12 @@ try {
     ).toString();
   await p.getByRole("radio", { name: "Agent" }).click();
   await p.getByRole("button", { name: "Agent 관리" }).click();
+  // The runner's temporary folder has a short name (RUNNER~1), and the app writes the long one.
+  const long = realpathSync.native(program);
   const starts = p.getByRole("checkbox", { name: "기기를 켜면 앱도 켜기" });
   await starts.click();
-  await until("it is among what Windows starts", () => kept() === `"${program}" -hidden`).catch(async (e) => {
-    console.log(`it is ${kept()}, asked for ${program}, the box is ${await starts.isChecked()}, ${await p.getByRole("alert").allInnerTexts()}`);
+  await until("it is among what Windows starts", () => kept() === `"${long}" -hidden`).catch(async (e) => {
+    console.log(`it is ${kept()}, asked for ${long}, the box is ${await starts.isChecked()}, ${await p.getByRole("alert").allInnerTexts()}`);
     throw e;
   });
   await starts.click();
