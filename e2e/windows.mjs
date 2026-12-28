@@ -106,14 +106,22 @@ try {
   await p.getByRole("log").getByText("휴대폰에서 답합니다").first().waitFor();
   screen("after.png");
   // It can start by itself when the user signs in.
-  const key = "(Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run).'io.github.soulfactorx.pi-desktop-go'";
+  // In base64, because PowerShell writes Korean in the console's own code page.
+  const kept = () =>
+    Buffer.from(
+      shell("[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string](Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run).'io.github.soulfactorx.pi-desktop-go'))").trim(),
+      "base64",
+    ).toString();
   await p.getByRole("radio", { name: "Agent" }).click();
   await p.getByRole("button", { name: "Agent 관리" }).click();
   const starts = p.getByRole("checkbox", { name: "기기를 켜면 앱도 켜기" });
   await starts.click();
-  await until("it is among what Windows starts", () => shell(key).trim() === `"${program}" -hidden`);
+  await until("it is among what Windows starts", () => kept() === `"${program}" -hidden`).catch(async (e) => {
+    console.log(`it is ${kept()}, asked for ${program}, the box is ${await starts.isChecked()}, ${await p.getByRole("alert").allInnerTexts()}`);
+    throw e;
+  });
   await starts.click();
-  await until("and no more", () => shell(key).trim() === "");
+  await until("and no more", () => kept() === "");
   console.log("all ok");
 } catch (e) {
   screen("failed.png");
