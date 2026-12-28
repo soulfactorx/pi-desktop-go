@@ -163,7 +163,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   // This page came from the version that ran then. Once another runs, it
   // loads again; what was being written is kept (Composer).
   const [reporting, setReporting] = useState(false);
-  const [version, setVersion] = useState<{ version: string; ready?: string }>();
+  const [version, setVersion] = useState<bridge.UpdateStatus>();
   const checkVersion = useCallback(async () => {
     const now = await bridge.updateStatus();
     loaded ??= now.version;
@@ -200,7 +200,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     bridge.piStatus(host).then(setStatus, () => setStatus(undefined));
     if (bridge.signIn.viewer) return;
     bridge.hostOutdated(host).then(setOutdated, () => {});
-    bridge.terminals(host).then(setTerminals, () => {});
+    bridge.terminals(host).then((all) => setTerminals(all.filter((t) => t.kind !== "script")), () => {});
   }, [host]);
   useEffect(checkHost, [checkHost]);
 
@@ -592,6 +592,12 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             <button onClick={() => void update()} disabled={updating}>
               {updating ? "업데이트 중…" : "업데이트"}
             </button>
+          </div>
+        )}
+        {version?.newer && !viewer && (
+          <div className="banner">
+            <span>새 버전({version.newer})이 나왔습니다. 받아서 응용 프로그램 폴더의 것과 바꾸세요. 대화는 그대로 남습니다.</span>
+            <button onClick={() => bridge.openUrl(version.page!)}>내려받기</button>
           </div>
         )}
         {outdated && (

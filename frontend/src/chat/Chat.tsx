@@ -21,6 +21,8 @@ import { TreePanel } from "./TreePanel";
 import { Turns } from "./Turns";
 import { useInfo } from "./useInfo";
 import { placeOf } from "./touched";
+import { useDevMode } from "./useDevMode";
+import { useNext } from "./useNext";
 import { useSession } from "./useSession";
 import { WorkFolder } from "./WorkFolder";
 
@@ -128,6 +130,14 @@ export function Chat(props: {
   }, [snapshots, tell]);
   const stopBash = useCallback(() => void bridge.send(host, session, { type: "abort_bash" }).catch((e) => tell(message(e))), [host, session, tell]);
 
+  const reload = async () => {
+    if (!info.commands.some((c) => c.name === "desktop:reload")) throw new Error("이 대화의 Pi는 앱을 업데이트하기 전에 켜졌습니다. 메뉴에서 Pi를 다시 시작하세요");
+    await pi({ type: "prompt", message: "/desktop:reload" });
+    await refresh();
+  };
+  const dev = useDevMode({ host, session, cwd: readOnly || ended ? "" : cwd, running: chat.running, reload, tell });
+  const next = useNext({ host, items: chat.items, running: chat.running, quiet: readOnly || ended, model: info.model && `${info.model.provider}/${info.model.id}` });
+
   /** The commands that Pi's terminal has and its RPC mode hasn't */
   const appCommand = async (command: string, rest: string) => {
     if (command === "compact")
@@ -150,11 +160,7 @@ export function Chat(props: {
     } else if (command === "new") await props.onOpen(cwd);
     else if (command === "login" || command === "logout") props.onLogin();
     else if (command === "name") rest ? await rename(rest) : setPanel("name");
-    else if (command === "reload") {
-      if (!info.commands.some((c) => c.name === "desktop:reload")) throw new Error("이 대화의 Pi는 앱을 업데이트하기 전에 켜졌습니다. 메뉴에서 Pi를 다시 시작하세요");
-      await pi({ type: "prompt", message: "/desktop:reload" });
-      await refresh();
-    }
+    else if (command === "reload") await reload();
   };
 
   const submit = async (text: string, pictures: Picture[], later: boolean) => {
@@ -210,6 +216,8 @@ export function Chat(props: {
           { label: "Pi 화면 (터미널)", run: () => props.onTerminal("pi", cwd), disabled: !cwd },
           { label: "다른 컴퓨터로 옮기기", run: () => props.onMove(file!), disabled: !file || readOnly || chat.running || chat.items.length === 0 },
           { label: "Pi 다시 시작", run: () => void run(props.onRestart(session, cwd, file)), disabled: !cwd || readOnly || chat.running },
+          { label: next.on ? "다음 말 제안 끄기" : "다음 말 제안 켜기 (모델을 한 번 더 부름)", run: next.toggle },
+          { label: dev.on ? "확장 개발 모드 끄기" : "확장 개발 모드 켜기", run: dev.toggle, disabled: shut },
           { label: "Pi가 보낸 것 (개발자용)", run: () => setPanel("events") },
         ]),
   ];
@@ -346,6 +354,7 @@ export function Chat(props: {
                 cwd={cwd}
                 draft={`pi-desktop.draft.${session}`}
                 fill={fill}
+                guess={next.guess}
                 disabled={readOnly || outside}
                 running={chat.running}
                 commands={info.commands}

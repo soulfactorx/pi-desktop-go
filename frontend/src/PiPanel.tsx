@@ -1,16 +1,28 @@
 import { useEffect, useState } from "react";
+import { Usage } from "./agent/Usage";
 import * as bridge from "./bridge";
 import type { HostEntry, PiStatus } from "./bridge";
 import { Compare } from "./Compare";
 import { Modal } from "./dialogs";
 import { Market } from "./Market";
 import { Models } from "./Models";
+import { Playground } from "./Playground";
 import { Resources } from "./Resources";
 import { Settings } from "./Settings";
 import { SignIn } from "./SignIn";
 import { message } from "./text";
 
-export const TABS = { pi: "Pi", login: "로그인", models: "내 모델", settings: "설정", resources: "확장·스킬", market: "둘러보기", compare: "복사" };
+export const TABS = {
+  pi: "Pi",
+  login: "로그인",
+  models: "내 모델",
+  settings: "설정",
+  resources: "확장·스킬",
+  market: "둘러보기",
+  compare: "복사",
+  usage: "사용량",
+  code: "SDK 실험",
+};
 export type Tab = keyof typeof TABS;
 
 /** Pi's own matters on one machine: its version, sign-ins, models, settings and what is added to it. */
@@ -51,9 +63,13 @@ export function PiPanel(props: {
           {tab === "login" && <SignIn host={props.host} onChanged={props.onModelsChanged} onPiScreen={props.onPiScreen} />}
           {tab === "models" && <Models host={props.host} status={status} onChanged={props.onModelsChanged} />}
           {tab === "settings" && <Settings host={props.host} status={status} folders={props.folders} />}
-          {tab === "resources" && <Resources host={props.host} status={status} folders={props.folders} onPackage={props.onPackage} onMarket={() => props.onTab("market")} />}
+          {tab === "resources" && (
+            <Resources host={props.host} status={status} folders={props.folders} onPackage={props.onPackage} onMarket={() => props.onTab("market")} />
+          )}
           {tab === "market" && <Market host={props.host} agentDir={status.data.agentDir} folders={props.folders} onPackage={props.onPackage} />}
           {tab === "compare" && <Compare host={props.host} hosts={props.hosts} />}
+          {tab === "usage" && <Usage host={props.host} of="pi" />}
+          {tab === "code" && <Playground host={props.host} folders={props.folders} />}
         </>
       )}
     </Modal>
@@ -65,7 +81,10 @@ function Version(props: { host: string; status: PiStatus; onInstall: (kind: "ins
   const [latest, setLatest] = useState<string>();
   const [problem, setProblem] = useState("");
   useEffect(() => {
-    bridge.piLatest(props.host).then((l) => setLatest(l.version), (e) => setProblem(message(e)));
+    bridge.piLatest(props.host).then(
+      (l) => setLatest(l.version),
+      (e) => setProblem(message(e)),
+    );
   }, [props.host]);
   if (!pi || !node.ok) {
     return (

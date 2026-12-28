@@ -57,11 +57,15 @@ type Updater struct {
 	exe    string
 	client *http.Client
 	start  func(exe string) error
+	// tells: it only says that there is a newer one. macOS lets no program
+	// be replaced that Apple doesn't know.
+	tells bool
 	// Quit ends the program, where a new one can't run in its process.
 	Quit func()
 
 	mu    sync.Mutex
 	ready string
+	newer string
 }
 
 // Releases is the address the releases are under.
@@ -74,17 +78,17 @@ func Releases() string {
 
 // New returns the updater of the program called name, or nil for one that is
 // no release, or that can't tell where it is: Termux from Google Play starts
-// programs through Android's linker. For macOS there are no releases, and for
-// Windows none of the server.
+// programs through Android's linker. For Windows and macOS there are no releases of
+// the server.
 func New(name string) *Updater {
 	exe, err := os.Executable()
 	if err == nil {
 		exe, err = filepath.EvalSymlinks(exe)
 	}
-	if err != nil || Version == "dev" || runtime.GOOS == "windows" && name == Server || runtime.GOOS == "darwin" || !strings.HasPrefix(filepath.Base(exe), name) {
+	if err != nil || Version == "dev" || (runtime.GOOS == "windows" || runtime.GOOS == "darwin") && name == Server || !strings.HasPrefix(filepath.Base(exe), name) {
 		return nil
 	}
-	u := &Updater{name: name, base: Releases(), exe: exe, client: outbound.Client(15 * time.Minute), Quit: func() { os.Exit(0) }}
+	u := &Updater{name: name, base: Releases(), exe: exe, client: outbound.Client(15 * time.Minute), tells: runtime.GOOS == "darwin", Quit: func() { os.Exit(0) }}
 	u.start = u.replace
 	return u
 }
@@ -123,6 +127,14 @@ func (u *Updater) Ready() string {
 	return u.ready
 }
 
+// Newer is the version that the user can fetch, if any, where the program
+// only tells of it.
+func (u *Updater) Newer() string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.newer
+}
+
 func (u *Updater) setReady(version string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -140,6 +152,9 @@ func (u *Updater) file() string {
 // has it try itself out.
 func (u *Updater) Check(ctx context.Context) error {
 	asset := fmt.Sprintf("%s-%s-%s", u.name, runtime.GOOS, runtime.GOARCH)
+	if u.tells {
+		asset = u.name + "-macos" // for all its processors
+	}
 	r, err := u.get(ctx, "/latest/download/"+asset+".json")
 	if err != nil {
 		return err
@@ -151,6 +166,12 @@ func (u *Updater) Check(ctx context.Context) error {
 		return err
 	}
 	if !newer(m.Version, Version) || m.Version == u.Ready() {
+		return nil
+	}
+	if u.tells {
+		u.mu.Lock()
+		u.newer = m.Version
+		u.mu.Unlock()
 		return nil
 	}
 	// By its own name: "latest" may be another one by now.

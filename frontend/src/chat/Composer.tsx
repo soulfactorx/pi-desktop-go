@@ -3,8 +3,9 @@ import { searchFiles } from "../bridge";
 import { message } from "../text";
 import { touch } from "../touch";
 import { APP_COMMANDS, completionAt, filePicks, fileText, findCommands, leavesText, type Completion } from "./input";
-import { MAX_PICTURES, readPicture, type Picture } from "./images";
+import { kindOf, MAX_PICTURES, quoteFile, readPicture, type Picture } from "./images";
 import { withQuote } from "./quoting";
+import { readVideo } from "./video";
 import type { PiCommand } from "./useInfo";
 
 const LISTED = 50;
@@ -25,6 +26,8 @@ export function Composer(props: {
   onSubmit: (text: string, pictures: Picture[], later: boolean) => Promise<void>;
   onStop: () => void;
   onProblem: (text: string) => void;
+  /** What may be written next */
+  guess?: string;
 }) {
   const [text, setText] = useState(() => sessionStorage.getItem(props.draft) ?? "");
   const [pictures, setPictures] = useState<Picture[]>([]);
@@ -105,15 +108,33 @@ export function Composer(props: {
   };
 
   const attach = async (chosen: File[]) => {
-    for (const file of chosen.slice(0, MAX_PICTURES - pictures.length)) {
+    let room = MAX_PICTURES - pictures.length;
+    const add = (text: string) => setText((now) => `${now.trimEnd()}${now.trim() ? "\n\n" : ""}${text}\n`);
+    for (const file of chosen) {
       try {
+        const kind = kindOf(file);
+        if (kind === "text") {
+          add(await quoteFile(file));
+          continue;
+        }
+        if (room <= 0) {
+          props.onProblem(`이미지는 한 번에 ${MAX_PICTURES}장까지 보낼 수 있습니다`);
+          break;
+        }
+        if (kind === "video") {
+          const { pictures: frames, note } = await readVideo(file, room);
+          room -= frames.length;
+          setPictures((all) => [...all, ...frames]);
+          add(note);
+          continue;
+        }
         const picture = await readPicture(file);
+        room--;
         setPictures((all) => [...all, picture]);
       } catch (e) {
         props.onProblem(message(e));
       }
     }
-    if (chosen.length > MAX_PICTURES - pictures.length) props.onProblem(`이미지는 한 번에 ${MAX_PICTURES}장까지 보낼 수 있습니다`);
   };
 
   const submit = async (later = false) => {
@@ -166,6 +187,11 @@ export function Composer(props: {
         return setAsked(undefined);
       }
     }
+    if (e.key === "Tab" && !e.shiftKey && props.guess && !text) {
+      e.preventDefault();
+      caret.current = props.guess.length;
+      return setText(props.guess);
+    }
     const el = e.currentTarget;
     if (step && !e.shiftKey && !e.altKey && el.selectionStart === el.selectionEnd && (text === "" || past) && leavesText(text, el.selectionStart, step)) {
       if (props.sent.length === 0) return;
@@ -177,8 +203,6 @@ export function Composer(props: {
       void submit(e.altKey);
     }
   };
-
-  const images = (all: FileList | null | undefined) => [...(all ?? [])].filter((f) => f.type.startsWith("image/"));
 
   return (
     <form
@@ -195,7 +219,7 @@ export function Composer(props: {
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
-        void attach(images(e.dataTransfer.files));
+        void attach([...e.dataTransfer.files]);
       }}
     >
       {picks.length > 0 && (
@@ -218,6 +242,20 @@ export function Composer(props: {
           ))}
         </div>
       )}
+      {props.guess && !text && (
+        <button
+          type="button"
+          className="guess"
+          title="입력창에 넣습니다 (Tab)"
+          onClick={() => {
+            caret.current = props.guess!.length;
+            setText(props.guess!);
+            area.current!.focus();
+          }}
+        >
+          {props.guess}
+        </button>
+      )}
       {pictures.length > 0 && (
         <div className="pictures">
           {pictures.map((p, i) => (
@@ -228,13 +266,12 @@ export function Composer(props: {
         </div>
       )}
       <div className="line">
-        <button type="button" className="ghost" title="이미지 붙이기" aria-label="이미지 붙이기" disabled={props.disabled} onClick={() => chooser.current!.click()}>
+        <button type="button" className="ghost" title="이미지, 동영상, 글 파일 붙이기" aria-label="파일 붙이기" disabled={props.disabled} onClick={() => chooser.current!.click()}>
           ＋
         </button>
         <input
           ref={chooser}
           type="file"
-          accept="image/*"
           multiple
           hidden
           onChange={(e) => {
@@ -269,7 +306,8 @@ export function Composer(props: {
           onBlur={() => setAsked(undefined)}
           onKeyDown={onKeyDown}
           onPaste={(e) => {
-            const found = images(e.clipboardData.files);
+            // An office program gives a picture of the text along with it.
+            const found = e.clipboardData.types.includes("text/plain") ? [] : [...e.clipboardData.files];
             if (found.length === 0) return;
             e.preventDefault();
             void attach(found);

@@ -798,6 +798,31 @@ test("작업 폴더의 git과 지침을 보인다", async ({ page }) => {
   await expect(box.getByRole("region", { name: "Pi가 읽는 지침" })).toContainText(join(home, "AGENTS.md"));
 });
 
+test("SDK로 코드를 돌리고, 글 파일을 붙이고, 확장을 저장하면 다시 읽는다", async ({ page }) => {
+  await openFolder(page);
+  await page.getByRole("button", { name: "Pi 관리" }).click();
+  await page.getByRole("tab", { name: "SDK 실험" }).click();
+  await page.getByLabel("코드").fill("console.log('답은', 6 * 7, typeof pi)");
+  await page.getByRole("button", { name: "실행", exact: true }).click();
+  await expect(page.locator(".xterm-rows")).toContainText("답은 42 object");
+  await expect(page.getByRole("button", { name: "실행", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "닫기", exact: true }).click();
+
+  await menu(page, "다음 말 제안 켜기 (모델을 한 번 더 부름)");
+  await page.locator(".composer input[type=file]").setInputFiles({ name: "a.md", mimeType: "text/markdown", buffer: Buffer.from("붙인 글") });
+  const box = page.getByLabel("메시지", { exact: true });
+  await expect(box).toHaveValue(/a\.md:\n```\n붙인 글\n```/);
+  await say(page, "고쳐줘");
+  await page.getByRole("button", { name: "테스트도 돌려줘" }).click();
+  await expect(box).toHaveValue("테스트도 돌려줘");
+
+  await menu(page, "확장 개발 모드 켜기");
+  await page.waitForTimeout(3000);
+  mkdirSync(join(home, ".pi", "extensions"), { recursive: true });
+  writeFileSync(join(home, ".pi", "extensions", "hey.ts"), "export default () => {}\n");
+  await expect(log(page)).toContainText("메아리: /desktop:reload");
+});
+
 test("SSH로 다른 컴퓨터의 Pi를 쓰고, 연결이 끊겨도 빠짐없이 이어진다", async ({ page }) => {
   test.skip(process.platform === "win32");
   // The other computer is another home on this one, and this its ssh.

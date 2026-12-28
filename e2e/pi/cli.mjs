@@ -18,6 +18,11 @@ if (process.argv[2] === "update") {
   process.exit(0);
 }
 
+if (process.argv.includes("-p")) {
+  console.log(process.argv.at(-1).includes("User: 고쳐줘") ? "테스트도 돌려줘" : "NONE");
+  process.exit(0);
+}
+
 const out = (record) => process.stdout.write(JSON.stringify(record) + "\n");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const messages = [];
@@ -111,7 +116,7 @@ createInterface({ input: process.stdin })
     else if (c.type === "get_state") answer({ sessionFile: file, sessionName: name, model, thinkingLevel: thinking, autoCompactionEnabled: compacts });
     else if (c.type === "get_available_thinking_levels") answer({ levels: ["off", "medium", "high"] });
     else if (c.type === "get_session_stats") answer({ cost: 0.5, contextUsage: { tokens: 1000, contextWindow: 200000, percent: 12.4 } });
-    else if (c.type === "get_commands") answer({ commands: [{ name: "skill:그림", description: "그림을 그립니다", source: "skill" }, { name: "desktop:tree", source: "extension" }] });
+    else if (c.type === "get_commands") answer({ commands: [{ name: "skill:그림", description: "그림을 그립니다", source: "skill" }, { name: "desktop:tree", source: "extension" }, { name: "desktop:reload", source: "extension" }] });
     else if (c.type === "get_available_models") answer({ models });
     else if (c.type === "set_model") {
       model = models.find((m) => m.id === c.modelId);
