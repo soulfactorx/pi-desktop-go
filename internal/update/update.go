@@ -20,7 +20,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/soulfactorx/pi-desktop-go/internal/outbound"
@@ -58,6 +57,8 @@ type Updater struct {
 	exe    string
 	client *http.Client
 	start  func(exe string) error
+	// Quit ends the program, where a new one can't run in its process.
+	Quit func()
 
 	mu    sync.Mutex
 	ready string
@@ -73,22 +74,19 @@ func Releases() string {
 
 // New returns the updater of the program called name, or nil for one that is
 // no release, or that can't tell where it is: Termux from Google Play starts
-// programs through Android's linker. Windows can't put one program in
-// another's place, and for macOS there are no releases.
+// programs through Android's linker. For macOS there are no releases, and for
+// Windows none of the server.
 func New(name string) *Updater {
 	exe, err := os.Executable()
 	if err == nil {
 		exe, err = filepath.EvalSymlinks(exe)
 	}
-	if err != nil || Version == "dev" || runtime.GOOS == "windows" || runtime.GOOS == "darwin" || !strings.HasPrefix(filepath.Base(exe), name) {
+	if err != nil || Version == "dev" || runtime.GOOS == "windows" && name == Server || runtime.GOOS == "darwin" || !strings.HasPrefix(filepath.Base(exe), name) {
 		return nil
 	}
-	return &Updater{name: name, base: Releases(), exe: exe, client: outbound.Client(15 * time.Minute), start: replace}
-}
-
-// replace runs exe in this process's place, in the same terminal.
-func replace(exe string) error {
-	return syscall.Exec(exe, append([]string{exe}, os.Args[1:]...), append(os.Environ(), UpdatedEnv+"="+Version))
+	u := &Updater{name: name, base: Releases(), exe: exe, client: outbound.Client(15 * time.Minute), Quit: func() { os.Exit(0) }}
+	u.start = u.replace
+	return u
 }
 
 // Run looks for releases until ctx ends, and starts a new one as soon as may
@@ -131,7 +129,12 @@ func (u *Updater) setReady(version string) {
 	u.ready = version
 }
 
-func (u *Updater) file() string { return u.exe + ".new" }
+func (u *Updater) file() string {
+	if runtime.GOOS == "windows" { // which runs only what is named so
+		return u.exe + ".new.exe"
+	}
+	return u.exe + ".new"
+}
 
 // Check fetches the newest release if it is newer than this program, and
 // has it try itself out.
@@ -229,7 +232,9 @@ func (u *Updater) Apply() error {
 	}
 	u.ready = ""
 	time.AfterFunc(300*time.Millisecond, func() {
-		log.Print("새 버전을 시작하지 못했습니다. 다시 켜면 새 버전입니다: ", u.start(u.exe))
+		if err := u.start(u.exe); err != nil {
+			log.Print("새 버전을 시작하지 못했습니다. 다시 켜면 새 버전입니다: ", err)
+		}
 	})
 	return nil
 }

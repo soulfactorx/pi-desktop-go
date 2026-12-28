@@ -20,6 +20,10 @@ go run ./cmd/build                          # build/bin/pi-desktop
 go run ./cmd/build -os windows -arch amd64  # Windows용은 어디서나 빌드됩니다
 ```
 
+### Windows
+
+[pi-desktop-windows-amd64.exe](https://github.com/soulfactorx/pi-desktop-go/releases/latest/download/pi-desktop-windows-amd64.exe)를 받아 문서 폴더처럼 쓸 수 있는 곳에 두고 실행합니다. 설치 과정은 없습니다. 서명한 프로그램이 아니어서 처음에는 “Windows의 PC 보호” 창이 나올 수 있습니다. 그때는 **추가 정보**, **실행**을 누르세요. 새 버전은 앱이 스스로 받고, **업데이트**를 누르면 바뀝니다.
+
 ### Linux
 
 Ubuntu 24.04, Fedora 40, Arch(CachyOS)처럼 GTK 4.14 이상과 WebKitGTK 6.0이 있는 x86-64 리눅스에서 씁니다. Arch 계열은 `sudo pacman -S --needed gtk4 webkitgtk-6.0`, Ubuntu는 `sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`로 갖춥니다.

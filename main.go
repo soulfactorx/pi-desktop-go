@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -32,6 +33,9 @@ import (
 	"github.com/soulfactorx/pi-desktop-go/internal/update"
 	"github.com/soulfactorx/pi-desktop-go/internal/webserver"
 )
+
+// The icon and the manifest of the program for Windows, in rsrc_*.syso:
+//go:generate go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64,arm64 --icon build/icon.png --manifest gui --product-name "Pi Desktop" --file-description "Pi Desktop"
 
 //go:embed build/icon.png
 var icon []byte
@@ -87,6 +91,7 @@ func installed() error {
 }
 
 func window() error {
+	update.AwaitOld()
 	desktop.FixPath()
 	a := app.New()
 	if ui, err := fs.Sub(frontend.Dist, "dist"); err == nil {
@@ -105,6 +110,8 @@ func window() error {
 		// Closing the last window hides it when there is a tray, see NewWindow.
 		Linux: application.LinuxOptions{ApplicationID: desktop.ID},
 		Mac:   application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: !d.tray},
+		// For e2e/windows.mjs, which works the page from outside.
+		Windows: application.WindowsOptions{AdditionalBrowserArgs: strings.Fields(os.Getenv("PI_DESKTOP_GO_BROWSER_ARGS"))},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:               desktop.ID,
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) { d.show() },
@@ -125,6 +132,7 @@ func window() error {
 	d.NewWindow()
 	d.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { go d.notify(a) })
 	if u := update.New(update.Window); u != nil {
+		u.Quit = func() { d.quitting.Store(true); d.app.Quit() }
 		app.SetUpdater(a, u)
 		// Only when the user says so: a window would close and open by itself.
 		go u.Run(context.Background(), func() bool { return false })
@@ -200,6 +208,7 @@ func (d *Desktop) show() {
 // window is looked at. Not one of Wails' services: it can't start in a macOS
 // program without a bundle, and the app would end with it.
 func (d *Desktop) notify(a *app.App) {
+	desktop.InitCOM()
 	n := notifications.New()
 	if err := n.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
 		log.Print("notifications: ", err)
@@ -213,7 +222,9 @@ func (d *Desktop) notify(a *app.App) {
 		return slices.ContainsFunc(d.app.Window.GetAll(), func(w application.Window) bool { return w.IsFocused() })
 	}
 	app.Watch(context.Background(), a, looking, func(v app.Notice) {
-		_ = n.SendNotification(notifications.NotificationOptions{ID: v.Session, Title: v.Title, Body: v.Text})
+		if err := n.SendNotification(notifications.NotificationOptions{ID: v.Session, Title: v.Title, Body: v.Text}); err != nil {
+			log.Print("notifications: ", err)
+		}
 	})
 }
 
