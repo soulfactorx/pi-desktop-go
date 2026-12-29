@@ -5,7 +5,7 @@ import { inFolder } from "../json";
 import { readJson } from "../json-file";
 import { message } from "../text";
 import { formatTokens } from "./chat-state";
-import { compactionOf, PARTS, partsOf, type Compaction, type Part } from "./context";
+import { compactionOf, PARTS, partsOf, type Compaction, type Part } from "./context-parts";
 import type { Info } from "./useInfo";
 
 /** The settings that count in a folder; a project's only when it is trusted. */

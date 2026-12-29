@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { compactionOf, estimateTokens, partsOf } from "./context";
+import { compactionOf, estimateTokens, partsOf } from "./context-parts";
 
 test("글의 길이로 토큰을 어림한다", () => {
   expect(["", "abcdefgh", "가나다라"].map(estimateTokens)).toEqual([0, 2, 3]);
