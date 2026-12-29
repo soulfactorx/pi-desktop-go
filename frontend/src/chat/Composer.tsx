@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUp, Plus, Square } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { searchFiles } from "../bridge";
 import { message } from "../text";
 import { touch } from "../touch";
@@ -26,6 +27,8 @@ export function Composer(props: {
   onSubmit: (text: string, pictures: Picture[], later: boolean) => Promise<void>;
   onStop: () => void;
   onProblem: (text: string) => void;
+  /** Beside the buttons */
+  children?: ReactNode;
   /** What may be written next */
   guess?: string;
 }) {
@@ -256,29 +259,16 @@ export function Composer(props: {
           {props.guess}
         </button>
       )}
-      {pictures.length > 0 && (
-        <div className="pictures">
-          {pictures.map((p, i) => (
-            <button type="button" key={i} title="빼기" aria-label={`이미지 ${i + 1} 빼기`} onClick={() => setPictures(pictures.filter((_, j) => j !== i))}>
-              <img alt="" src={`data:${p.mimeType};base64,${p.data}`} />
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="line">
-        <button type="button" className="ghost" title="이미지, 동영상, 글 파일 붙이기" aria-label="파일 붙이기" disabled={props.disabled} onClick={() => chooser.current!.click()}>
-          ＋
-        </button>
-        <input
-          ref={chooser}
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => {
-            void attach([...(e.target.files ?? [])]);
-            e.target.value = "";
-          }}
-        />
+      <div className="card">
+        {pictures.length > 0 && (
+          <div className="pictures">
+            {pictures.map((p, i) => (
+              <button type="button" key={i} title="빼기" aria-label={`이미지 ${i + 1} 빼기`} onClick={() => setPictures(pictures.filter((_, j) => j !== i))}>
+                <img alt="" src={`data:${p.mimeType};base64,${p.data}`} />
+              </button>
+            ))}
+          </div>
+        )}
         <textarea
           ref={area}
           autoFocus={!touch}
@@ -313,14 +303,30 @@ export function Composer(props: {
             void attach(found);
           }}
         />
-        {props.running && (
-          <button type="button" onClick={props.onStop}>
-            중지
+        <div className="line">
+          <button type="button" className="ghost" title="이미지, 동영상, 글 파일 붙이기" aria-label="파일 붙이기" disabled={props.disabled} onClick={() => chooser.current!.click()}>
+            <Plus />
           </button>
-        )}
-        <button className="primary" disabled={props.disabled || sending || (!text.trim() && pictures.length === 0)}>
-          보내기
-        </button>
+          <input
+            ref={chooser}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              void attach([...(e.target.files ?? [])]);
+              e.target.value = "";
+            }}
+          />
+          {props.children}
+          {props.running && (
+            <button type="button" className="send" title="중지" aria-label="중지" onClick={props.onStop}>
+              <Square />
+            </button>
+          )}
+          <button className="primary send" title="보내기 (Enter)" aria-label="보내기" disabled={props.disabled || sending || (!text.trim() && pictures.length === 0)}>
+            <ArrowUp />
+          </button>
+        </div>
       </div>
     </form>
   );

@@ -1,3 +1,4 @@
+import { CornerLeftUp, Folder } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as bridge from "./bridge";
 import { message } from "./text";
@@ -53,6 +54,7 @@ export function FolderPicker(props: { host: string; onPick: (path: string) => vo
   return (
     <div className="veil" onClick={(e) => e.target === e.currentTarget && props.onCancel()} onKeyDown={(e) => e.key === "Escape" && props.onCancel()}>
       <div className="picker" role="dialog" aria-label="작업 폴더 고르기">
+        <h2>작업 폴더 고르기</h2>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -66,14 +68,14 @@ export function FolderPicker(props: { host: string; onPick: (path: string) => vo
         <ul>
           {at?.parent && (
             <li>
-              <button onClick={() => void go(at.parent!)}>↑ 상위 폴더</button>
+              <button onClick={() => void go(at.parent!)}><CornerLeftUp /> 상위 폴더</button>
             </li>
           )}
           {at?.dirs
             .filter((d) => !d.startsWith("."))
             .map((d) => (
               <li key={d}>
-                <button onClick={() => void go(join(d))}>{d}</button>
+                <button onClick={() => void go(join(d))}><Folder /> {d}</button>
               </li>
             ))}
           {at?.truncated && <li className="hint">폴더가 많아 앞부분만 보입니다. 경로를 직접 쓰세요.</li>}

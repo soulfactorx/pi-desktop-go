@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { SkillView } from "../../../agentkit/kit/extensions/skills/types";
 import type { McpServerView } from "../../../agentkit/isolation/src/mcp-presets";
@@ -68,7 +69,7 @@ export function DutyForm({ mate, start, onClose }: { mate: Mate; start: DutyDraf
           <div className="buttons">
             {draft.grants.map((g) => (
               <button key={g} type="button" title="허용을 거둡니다" onClick={() => set({ grants: draft.grants!.filter((o) => o !== g) })}>
-                {describeGrant(g)} 허용함 ×
+                {describeGrant(g)} 허용함 <X />
               </button>
             ))}
           </div>

@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { ArrowLeftRight, Blocks, ChartNoAxesColumn, Cpu, FlaskConical, KeyRound, Package, SlidersHorizontal, Store } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Usage } from "./agent/Usage";
 import * as bridge from "./bridge";
 import type { HostEntry, PiStatus } from "./bridge";
 import { Compare } from "./Compare";
-import { Modal } from "./dialogs";
+import { Tabbed } from "./dialogs";
 import { Market } from "./Market";
 import { Models } from "./Models";
 import { PiVersion } from "./PiVersion";
@@ -25,6 +26,18 @@ export const TABS = {
   code: "SDK 실험",
 };
 export type Tab = keyof typeof TABS;
+const ICONS: Record<Tab, ReactNode> = {
+  pi: <Package />,
+  login: <KeyRound />,
+  models: <Cpu />,
+  settings: <SlidersHorizontal />,
+  resources: <Blocks />,
+  market: <Store />,
+  compare: <ArrowLeftRight />,
+  usage: <ChartNoAxesColumn />,
+  code: <FlaskConical />,
+};
+const PAGES = Object.fromEntries((Object.keys(TABS) as Tab[]).map((t) => [t, { name: TABS[t], icon: ICONS[t] }])) as Record<Tab, { name: string; icon: ReactNode }>;
 
 /** Pi's own matters on one machine: its version, sign-ins, models, settings and what is added to it. */
 export function PiPanel(props: {
@@ -44,19 +57,7 @@ export function PiPanel(props: {
 }) {
   const { tab, status } = props;
   return (
-    <Modal label="Pi 관리" className="wide-box manage" onClose={props.onClose}>
-      <header>
-        <div role="tablist">
-          {(Object.keys(TABS) as Tab[]).map((t) => (
-            <button key={t} role="tab" aria-selected={t === tab} onClick={() => props.onTab(t)}>
-              {TABS[t]}
-            </button>
-          ))}
-        </div>
-        <button className="ghost" aria-label="닫기" onClick={props.onClose}>
-          ×
-        </button>
-      </header>
+    <Tabbed label="Pi 관리" tabs={PAGES} tab={tab} onTab={props.onTab} onClose={props.onClose}>
       {tab === "pi" && <Version host={props.host} status={status} onInstall={props.onInstall} />}
       {tab !== "pi" && !(status.pi && status.node.ok) && <p className="hint">먼저 Pi를 설치하세요.</p>}
       {status.pi && status.node.ok && (
@@ -73,7 +74,7 @@ export function PiPanel(props: {
           {tab === "code" && <Playground host={props.host} folders={props.folders} />}
         </>
       )}
-    </Modal>
+    </Tabbed>
   );
 }
 

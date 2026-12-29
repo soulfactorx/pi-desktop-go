@@ -121,6 +121,31 @@ func (f *follower) check(t *testing.T, who string) {
 
 func mustInt(i int) string { b, _ := json.Marshal(i); return string(b) }
 
+// endDaemon stops the daemon and waits for its end where that can be waited
+// for: Windows can't delete a program that runs, and Go deletes this one next.
+func endDaemon(t *testing.T, h *Host) {
+	var status protocol.DaemonStatus
+	if err := h.Call(context.Background(), protocol.DaemonStatusMethod, nil, &status); err != nil {
+		t.Errorf("the daemon's status: %v", err)
+		return
+	}
+	p, err := os.FindProcess(status.PID)
+	_ = h.Call(context.Background(), protocol.DaemonShutdown, nil, nil)
+	if err != nil {
+		return
+	}
+	ended := make(chan struct{})
+	go func() {
+		_, _ = p.Wait() // elsewhere it returns at once: the daemon is no child of this one
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(20 * time.Second):
+		t.Error("the daemon goes on")
+	}
+}
+
 func TestEveryFollowerHasEverything(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("no Node here")
@@ -138,7 +163,7 @@ func TestEveryFollowerHasEverything(t *testing.T) {
 	h := New(func(bool) (*exec.Cmd, string, error) { return exec.Command(exe, "connect"), "", nil })
 	defer h.Close()
 	ctx := t.Context()
-	defer func() { _ = h.Call(context.Background(), protocol.DaemonShutdown, nil, nil) }()
+	defer endDaemon(t, h)
 
 	var r protocol.OpenResult
 	if err := h.Call(ctx, protocol.SessionOpen, protocol.OpenParams{Cwd: home}, &r); err != nil {

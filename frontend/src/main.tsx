@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { Gate } from "./Gate";
 import { note } from "./report";
+import "@fontsource-variable/pretendard/dynamic-subset.css";
 import "./style.css";
 import { setUp } from "./theme";
 

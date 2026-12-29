@@ -12,14 +12,15 @@ export function Sure(props: { label: string; sure: string; disabled?: boolean; o
   const [asking, setAsking] = useState(false);
   if (!asking)
     return (
-      <button disabled={props.disabled} onClick={() => setAsking(true)}>
+      <button type="button" disabled={props.disabled} onClick={() => setAsking(true)}>
         {props.label}
       </button>
     );
   return (
     <>
-      <button onClick={() => setAsking(false)}>두기</button>
+      <button type="button" onClick={() => setAsking(false)}>두기</button>
       <button
+        type="button"
         className="primary"
         disabled={props.disabled}
         onClick={() => {

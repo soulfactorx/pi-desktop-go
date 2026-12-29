@@ -135,7 +135,7 @@ export function Compare(props: { host: string; hosts: HostEntry[] }) {
     setBusy(false);
   };
 
-  if (others.length === 0) return <p className="hint">다른 컴퓨터를 더하면 설정과 스킬을 서로 복사할 수 있습니다. 목록 위의 ＋에서 더하세요.</p>;
+  if (others.length === 0) return <p className="hint">다른 컴퓨터를 더하면 설정과 스킬을 서로 복사할 수 있습니다. 목록 맨 위의 컴퓨터 단추에서 더하세요.</p>;
   const groups = [...new Set(items?.map((i) => i.group))];
   return (
     <div className="page">

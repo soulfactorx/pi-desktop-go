@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import * as bridge from "../bridge";
 import type { Folder } from "../bridge";
@@ -59,7 +60,7 @@ export function WorkFolder(props: { host: string; cwd: string; items: readonly C
       <header>
         <h2>작업 폴더</h2>
         <button className="ghost" aria-label="닫기" onClick={props.onClose}>
-          ×
+          <X />
         </button>
       </header>
       <div className="page">

@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as bridge from "./bridge";
 import type { HostEntry, SessionSummary } from "./bridge";
@@ -33,7 +34,7 @@ export function Activity(props: { hosts: HostEntry[]; onOpen: (host: string, ses
       <header>
         <h2>활동</h2>
         <button className="ghost" aria-label="닫기" onClick={props.onClose}>
-          ×
+          <X />
         </button>
       </header>
       <div className="page">

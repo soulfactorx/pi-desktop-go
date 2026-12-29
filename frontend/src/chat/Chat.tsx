@@ -1,7 +1,38 @@
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  AppWindow,
+  Braces,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleX,
+  Copy,
+  CopyPlus,
+  FileDown,
+  FileText,
+  FoldVertical,
+  Folder,
+  FolderGit2,
+  FolderInput,
+  GitBranch,
+  Hammer,
+  Info,
+  Lightbulb,
+  LoaderCircle,
+  MessageSquarePlus,
+  MonitorUp,
+  PenLine,
+  RotateCw,
+  Search,
+  SquareArrowOutUpRight,
+  SquareTerminal,
+  Wrench,
+} from "lucide-react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as bridge from "../bridge";
 import type { Dialog, SessionSummary } from "../bridge";
 import { copy } from "../clipboard";
+import mark from "../icon.svg";
 import { AskText, Menu, Modal, type MenuItem } from "../dialogs";
 import { TextEditor } from "../TextEditor";
 import { folderName, message } from "../text";
@@ -29,6 +60,16 @@ import { WorkFolder } from "./WorkFolder";
 /** What of Pi's thinking levels is shown */
 const LEVELS: Record<string, string> = { off: "끔", minimal: "최소", low: "낮음", medium: "보통", high: "높음", xhigh: "매우 높음", max: "최대" };
 
+const TOOLS: Record<string, ReactNode> = {
+  bash: <SquareTerminal />,
+  read: <FileText />,
+  edit: <PenLine />,
+  write: <PenLine />,
+  grep: <Search />,
+  find: <Search />,
+  ls: <Folder />,
+};
+
 /** What a tool's card can do; neither is there for who may only look. */
 const CardWork = createContext<{
   /** Stops the command the user runs with `!` */
@@ -53,6 +94,9 @@ export function Chat(props: {
   /** What can be done here now, for the palette */
   offer: { current: MenuItem[] };
   onTerminal: (kind: "shell" | "pi", cwd: string) => void;
+  /** Whether the terminals are shown under the conversation, and to change that */
+  terminals: boolean;
+  onTerminals: () => void;
   /** The title may be another one now */
   onChanged: () => void;
   /** To another computer, as a file */
@@ -203,28 +247,28 @@ export function Chat(props: {
   const [opened, setOpened] = useState("");
   const cardWork = useMemo(() => ({ stopBash: shut ? undefined : stopBash, openFile: viewer ? undefined : (args: unknown) => setOpened(placeOf(args, cwd) ?? "") }), [shut, stopBash, viewer, cwd]);
   const items: MenuItem[] = [
-    { label: "대화에서 찾기", run: () => setFinding(true) },
-    { label: "대화 정보", run: () => setPanel("about"), disabled: ended },
+    { label: "대화에서 찾기", icon: <Search />, run: () => setFinding(true) },
+    { label: "대화 정보", icon: <Info />, run: () => setPanel("about"), disabled: ended },
     ...(viewer
       ? []
       : [
-          { label: "작업 폴더", run: () => setPanel("folder"), disabled: !cwd },
-          { label: "이름 바꾸기", run: () => setPanel("name"), disabled: shut },
-          { label: "대화의 갈래", run: () => setPanel("tree"), disabled: shut },
-          { label: "컨텍스트 요약하기", run: () => void compact(), disabled: shut || chat.running },
-          { label: "마지막 답 복사", run: () => void run(copyAnswer()), disabled: !lastAnswer() },
-          { label: "HTML로 저장", run: () => void run(savePage()), disabled: ended || saving || chat.items.length === 0 },
-          { label: "대화 복제", run: () => void run(clone()), disabled: shut || chat.running || chat.items.length === 0 },
-          { label: "같은 폴더에서 새 대화", run: () => void props.onOpen(cwd), disabled: !cwd },
-          { label: "다른 폴더에서 이어 가기", run: () => props.onElsewhere(file!), disabled: !file || chat.running || chat.items.length === 0 },
-          { label: "이 폴더에서 터미널", run: () => props.onTerminal("shell", cwd), disabled: !cwd },
-          { label: "Pi 화면 (터미널)", run: () => props.onTerminal("pi", cwd), disabled: !cwd },
-          ...(props.onToTerminal ? [{ label: "터미널의 Pi로 이어 가기", run: props.onToTerminal, disabled: !file || shut || chat.running || chat.items.length === 0 }] : []),
-          { label: "다른 컴퓨터로 옮기기", run: () => props.onMove(file!), disabled: !file || readOnly || chat.running || chat.items.length === 0 },
-          { label: "Pi 다시 시작", run: () => void run(props.onRestart(session, cwd, file)), disabled: !cwd || readOnly || chat.running },
-          { label: next.on ? "다음 말 제안 끄기" : "다음 말 제안 켜기 (모델을 한 번 더 부름)", run: next.toggle },
-          { label: dev.on ? "확장 개발 모드 끄기" : "확장 개발 모드 켜기", run: dev.toggle, disabled: shut },
-          { label: "Pi가 보낸 것 (개발자용)", run: () => setPanel("events") },
+          { label: "작업 폴더", icon: <FolderGit2 />, run: () => setPanel("folder"), disabled: !cwd },
+          { label: "이름 바꾸기", icon: <PenLine />, run: () => setPanel("name"), disabled: shut },
+          { label: "대화의 갈래", icon: <GitBranch />, run: () => setPanel("tree"), disabled: shut },
+          { label: "컨텍스트 요약하기", icon: <FoldVertical />, run: () => void compact(), disabled: shut || chat.running },
+          { label: "마지막 답 복사", icon: <Copy />, apart: true, run: () => void run(copyAnswer()), disabled: !lastAnswer() },
+          { label: "HTML로 저장", icon: <FileDown />, run: () => void run(savePage()), disabled: ended || saving || chat.items.length === 0 },
+          { label: "대화 복제", icon: <CopyPlus />, run: () => void run(clone()), disabled: shut || chat.running || chat.items.length === 0 },
+          { label: "같은 폴더에서 새 대화", icon: <MessageSquarePlus />, apart: true, run: () => void props.onOpen(cwd), disabled: !cwd },
+          { label: "다른 폴더에서 이어 가기", icon: <FolderInput />, run: () => props.onElsewhere(file!), disabled: !file || chat.running || chat.items.length === 0 },
+          { label: "이 폴더에서 터미널", icon: <SquareTerminal />, apart: true, run: () => props.onTerminal("shell", cwd), disabled: !cwd },
+          { label: "Pi 화면 (터미널)", icon: <AppWindow />, run: () => props.onTerminal("pi", cwd), disabled: !cwd },
+          ...(props.onToTerminal ? [{ label: "터미널의 Pi로 이어 가기", icon: <SquareArrowOutUpRight />, run: props.onToTerminal, disabled: !file || shut || chat.running || chat.items.length === 0 }] : []),
+          { label: "다른 컴퓨터로 옮기기", icon: <MonitorUp />, run: () => props.onMove(file!), disabled: !file || readOnly || chat.running || chat.items.length === 0 },
+          { label: "Pi 다시 시작", icon: <RotateCw />, apart: true, run: () => void run(props.onRestart(session, cwd, file)), disabled: !cwd || readOnly || chat.running },
+          { label: next.on ? "다음 말 제안 끄기" : "다음 말 제안 켜기 (모델을 한 번 더 부름)", icon: <Lightbulb />, run: next.toggle },
+          { label: dev.on ? "확장 개발 모드 끄기" : "확장 개발 모드 켜기", icon: <Hammer />, run: dev.toggle, disabled: shut },
+          { label: "Pi가 보낸 것 (개발자용)", icon: <Braces />, run: () => setPanel("events") },
         ]),
   ];
   const { offer } = props;
@@ -245,15 +289,65 @@ export function Chat(props: {
     return () => removeEventListener("keydown", onKey);
   }, [viewer, shut]);
 
+  /** The model, how hard it thinks, and what was used */
+  const facts = info.loaded && (
+    <div className="info">
+      <button type="button" className="ghost" title="모델 고르기" aria-label="모델 고르기" disabled={readOnly} onClick={() => (setWanted(""), setPanel("model"))}>
+        {info.model ? info.model.name || info.model.id : "모델 없음"} <ChevronDown />
+      </button>
+      {info.levels.length > 1 && (
+        <select
+          aria-label="생각 수준"
+          title="생각 수준"
+          value={info.thinking}
+          disabled={readOnly}
+          onChange={(e) => void run(pi({ type: "set_thinking_level", level: e.target.value }).then(refresh))}
+        >
+          {info.levels.map((l) => (
+            <option key={l} value={l}>
+              생각 {LEVELS[l] ?? l}
+            </option>
+          ))}
+        </select>
+      )}
+      <span className="usage" title="쓴 컨텍스트와 비용">
+        {info.context && (info.context.percent === null ? "–" : `${Math.round(info.context.percent)}%`)}
+        <span>
+          {info.context && ` / ${formatTokens(info.context.contextWindow)}`}
+          {info.cost ? ` · $${info.cost.toFixed(info.cost < 1 ? 3 : 2)}` : ""}
+        </span>
+      </span>
+    </div>
+  );
+
   return (
     <section className="chat">
       <header>
         <button className="ghost back" aria-label="대화 목록" onClick={props.onBack}>
-          ‹
+          <ChevronLeft />
         </button>
-        <strong>{title || (cwd ? folderName(cwd) : "대화")}</strong>
-        <span className="path">{cwd}</span>
+        <span className="names">
+          <strong>{title || (cwd ? folderName(cwd) : "대화")}</strong>
+          <span className="path" title={cwd}>
+            {cwd}
+          </span>
+        </span>
         {chat.running && <span className="working">작업 중…</span>}
+        <span className="tools">
+          <button className="ghost" title="대화에서 찾기 (Ctrl+F)" aria-label="대화에서 찾기" aria-pressed={finding} onClick={() => setFinding(!finding)}>
+            <Search />
+          </button>
+          {!viewer && (
+            <>
+              <button className="ghost" title="작업 폴더: 바뀐 파일과 git" aria-label="작업 폴더" disabled={!cwd} onClick={() => setPanel("folder")}>
+                <FolderGit2 />
+              </button>
+              <button className="ghost" title="터미널 보이기와 숨기기" aria-label="터미널 보이기" aria-pressed={props.terminals} onClick={props.onTerminals}>
+                <SquareTerminal />
+              </button>
+            </>
+          )}
+        </span>
         <Menu label="대화 메뉴" items={items} />
       </header>
 
@@ -273,7 +367,15 @@ export function Chat(props: {
                 <Item key={item.key} item={item} />
               ))}
             </CardWork.Provider>
-            {loaded && chat.items.length === 0 && <p className="hint">무엇을 할지 적어 보세요.</p>}
+            {loaded && chat.items.length === 0 && (
+              <div className="welcome">
+                <img src={mark} alt="" />
+                <h2>무엇을 할까요?</h2>
+                <p>
+                  <b>{folderName(cwd)}</b> 폴더에서 일합니다. 무엇을 할지 적어 보세요.
+                </p>
+              </div>
+            )}
             {!loaded && !state?.problem && !ended && <p className="hint">불러오는 중…</p>}
             {[...chat.queue.steering, ...chat.queue.followUp].map((text, i) => (
               <div className="user waiting" key={`q${i}`}>
@@ -358,7 +460,9 @@ export function Chat(props: {
             {state?.dialogs.map((d) => (
               <Question key={d.id} dialog={d} disabled={readOnly} onAnswer={(reply) => void run(bridge.answer(host, session, { id: d.id, ...reply }))} />
             ))}
-            {!viewer && (
+            {viewer ? (
+              facts
+            ) : (
               <Composer
                 host={host}
                 cwd={cwd}
@@ -372,33 +476,9 @@ export function Chat(props: {
                 onSubmit={submit}
                 onStop={() => void run(stop())}
                 onProblem={tell}
-              />
-            )}
-            {info.loaded && (
-              <div className="info">
-                <button className="ghost" title="모델 고르기" aria-label="모델 고르기" disabled={readOnly} onClick={() => (setWanted(""), setPanel("model"))}>
-                  {info.model ? info.model.name || info.model.id : "모델 없음"} ▾
-                </button>
-                {info.levels.length > 1 && (
-                  <select
-                    aria-label="생각 수준"
-                    title="생각 수준"
-                    value={info.thinking}
-                    disabled={readOnly}
-                    onChange={(e) => void run(pi({ type: "set_thinking_level", level: e.target.value }).then(refresh))}
-                  >
-                    {info.levels.map((l) => (
-                      <option key={l} value={l}>
-                        생각 {LEVELS[l] ?? l}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <span className="usage" title="쓴 컨텍스트와 비용">
-                  {info.context && `${info.context.percent === null ? "–" : `${Math.round(info.context.percent)}%`} / ${formatTokens(info.context.contextWindow)}`}
-                  {info.cost ? ` · $${info.cost.toFixed(info.cost < 1 ? 3 : 2)}` : ""}
-                </span>
-              </div>
+              >
+                {facts}
+              </Composer>
             )}
           </>
         )}
@@ -578,7 +658,7 @@ function CopyAnswer({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
-      className="ghost"
+      className="ghost copy"
       title="이 답 복사"
       onClick={() =>
         void copy(text).then((done) => {
@@ -587,6 +667,7 @@ function CopyAnswer({ text }: { text: string }) {
         })
       }
     >
+      {copied ? <Check /> : <Copy />}
       {copied ? "복사했습니다" : "복사"}
     </button>
   );
@@ -597,7 +678,9 @@ function Block({ block, writing }: { block: AssistantBlock; writing: boolean }) 
   if (block.type === "thinking" && block.text.trim()) {
     return (
       <details className="thinking">
-        <summary>생각</summary>
+        <summary>
+          <ChevronRight className="turn" /> 생각
+        </summary>
         <div>{block.text}</div>
       </details>
     );
@@ -617,8 +700,10 @@ function Tool({ item }: { item: Extract<ChatItem, { kind: "tool" }> }) {
   return (
     <details className={`tool ${item.status}`} open={own}>
       <summary>
+        {TOOLS[item.toolName] ?? (own ? <SquareTerminal /> : <Wrench />)}
         <b>{item.toolName}</b> <code>{typeof main === "string" ? main : ""}</code>
         <span>{[failed, seconds, item.status === "running" ? "실행 중…" : ""].filter(Boolean).join(" · ")}</span>
+        {item.status === "running" ? <LoaderCircle className="spin" /> : item.status === "error" ? <CircleX /> : <Check />}
         {own && item.status === "running" && stopBash && (
           <button
             onClick={(e) => {
@@ -629,6 +714,7 @@ function Tool({ item }: { item: Extract<ChatItem, { kind: "tool" }> }) {
             멈춤
           </button>
         )}
+        <ChevronRight className="turn" />
       </summary>
       {path && (
         <button className="link" onClick={() => openFile(item.args)}>

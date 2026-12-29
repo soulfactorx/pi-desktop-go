@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 const KEPT = "pi-desktop-go.list-width";
-const USUAL = 250;
+const USUAL = 264;
 const fit = (width: number) => Math.round(Math.min(480, Math.max(200, width)));
 
 /** The edge between the list and the conversation: drags to another width, and twice pressed goes back to the usual one. */

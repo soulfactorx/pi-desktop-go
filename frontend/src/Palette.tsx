@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Modal, type MenuItem } from "./dialogs";
 import { matches } from "./text";
 
+/** Beside what has no icon of its own */
+const Dot = () => <span className="no-icon" />;
+
 export interface Command extends MenuItem {
   group: string;
   /** More to find it by */
@@ -23,7 +26,7 @@ export function Palette(props: { commands: Command[]; query?: string; onClose: (
     c.run();
   };
   return (
-    <Modal label="무엇이든 찾기" className="tall" onClose={props.onClose}>
+    <Modal label="무엇이든 찾기" className="tall palette" onClose={props.onClose}>
       <input
         autoFocus
         type="search"
@@ -49,7 +52,11 @@ export function Palette(props: { commands: Command[]; query?: string; onClose: (
       <div className="rows" ref={list}>
         {found.map((c, i) => (
           <button key={i} className={i === at ? "at" : ""} onClick={() => run(c)}>
-            {c.label} <small>{c.about ? `${c.group} · ${c.about}` : c.group}</small>
+            {c.icon ?? <Dot />}
+            <span>
+              {c.label} <small>{c.about}</small>
+            </span>
+            <small>{c.group}</small>
           </button>
         ))}
         {found.length === 0 && <p className="hint">찾는 것이 없습니다.</p>}

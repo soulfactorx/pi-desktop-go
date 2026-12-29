@@ -1,3 +1,4 @@
+import { ChevronLeft } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import * as bridge from "./bridge";
 import { openUrl, type GithubInstall, type GithubItem, type GithubRepo, type Imported } from "./bridge";
@@ -227,7 +228,7 @@ function Preview(props: {
   return (
     <div className="page">
       <div className="buttons">
-        <button onClick={props.onBack}>‹ 목록</button>
+        <button onClick={props.onBack}><ChevronLeft /> 목록</button>
       </div>
       <h2>{skill ? item.name : `/${item.name}`}</h2>
       <button className="link" onClick={() => openUrl(`https://github.com/${repo.owner}/${repo.repo}/tree/${repo.sha}/${item.path === "." ? "" : item.path}`)}>

@@ -1,3 +1,5 @@
+import { ChartNoAxesColumn, Download, Eye, History, Inbox, ListTodo, MessageCircle, OctagonX, Plug, SlidersHorizontal, Smartphone, Sparkles } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Mate } from "./useMate";
 
 export const PAGES = {
@@ -15,6 +17,22 @@ export const PAGES = {
 } as const;
 export type Page = keyof typeof PAGES;
 
+const ICONS: Record<Page, ReactNode> = {
+  talk: <MessageCircle />,
+  duties: <ListTodo />,
+  inbox: <Inbox />,
+  runs: <History />,
+  observe: <Eye />,
+  phone: <Smartphone />,
+  skills: <Sparkles />,
+  mcp: <Plug />,
+  usage: <ChartNoAxesColumn />,
+  settings: <SlidersHorizontal />,
+  import: <Download />,
+};
+/** What Mate does comes first, then how it is set up */
+const SETUP: Page = "phone";
+
 /** Mate's pages, in place of the list of conversations. */
 export function Nav(props: { mate?: Mate; away: string; page: string; onPage: (page: Page) => void }) {
   const now = props.mate?.now;
@@ -28,8 +46,9 @@ export function Nav(props: { mate?: Mate; away: string; page: string; onPage: (p
   return (
     <>
       {(Object.keys(PAGES) as Page[]).map((p) => (
-        <div key={p} className={`entry${p === props.page ? " selected" : ""}`}>
+        <div key={p} className={`entry${p === props.page ? " selected" : ""}${p === SETUP ? " apart" : ""}`}>
           <button className="plain" aria-current={p === props.page ? "page" : undefined} onClick={() => props.onPage(p)}>
+            {ICONS[p]}
             <span className="title">{PAGES[p]}</span>
             {marks[p] && <span className="mark">{marks[p]}</span>}
           </button>
@@ -44,7 +63,7 @@ export function Nav(props: { mate?: Mate; away: string; page: string; onPage: (p
       )}
       {now && !now.lock && (
         <button className="ghost stop" title="하던 임무와 대화를 바로 멈추고 Mate를 잠급니다" onClick={() => void props.mate!.run(() => props.mate!.call("emergencyStop", "app"))}>
-          비상 정지
+          <OctagonX /> 비상 정지
         </button>
       )}
     </>

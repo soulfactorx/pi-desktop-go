@@ -1,3 +1,28 @@
+import {
+  Activity as ActivityIcon,
+  Bell,
+  Blocks,
+  Bot,
+  FileInput,
+  Folder,
+  FolderPlus,
+  History as HistoryIcon,
+  LayoutGrid,
+  LoaderCircle,
+  LogOut,
+  MessageCircle,
+  MessageSquareWarning,
+  Monitor,
+  MonitorCog,
+  Palette as PaletteIcon,
+  Search,
+  Settings as SettingsIcon,
+  Smartphone,
+  SquareArrowOutUpRight,
+  SquareTerminal,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as bridge from "./bridge";
 import type { HostEntry, PiStatus, SessionSummary, Space, StoredSession, Terminal } from "./bridge";
@@ -5,7 +30,8 @@ import { Access } from "./Access";
 import { Activity } from "./Activity";
 import { AgentPanel } from "./agent/AgentPanel";
 import { Chat } from "./chat/Chat";
-import { Modal, type MenuItem } from "./dialogs";
+import { Menu, Modal, type MenuItem } from "./dialogs";
+import mark from "./icon.svg";
 import { Look } from "./Look";
 import { Palette, type Command } from "./Palette";
 import { PiPanel, TABS, type Tab } from "./PiPanel";
@@ -35,6 +61,8 @@ const CHOSEN_HOST = "pi-desktop.host";
 const CHOSEN_SPACE = "pi-desktop.space";
 /** The version this page came from */
 let loaded: string | undefined;
+
+const MAC = /Mac/.test(navigator.platform);
 
 interface TrustQuestion {
   cwd: string;
@@ -436,23 +464,30 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   }, [viewer, list, selected, select, mates]);
   const asking = (of: Space) => everything?.filter((s) => (s.space ?? "") === of && s.pendingUi > 0).length ?? 0;
   const commands = (): Command[] => [
-    ...(list ?? []).map((s) => ({ group: "열린 대화", label: s.title || "새 대화", about: s.cwd, run: () => select(s.sessionId) })),
+    ...(list ?? []).map((s) => ({ group: "열린 대화", icon: <MessageCircle />, label: s.title || "새 대화", about: s.cwd, run: () => select(s.sessionId) })),
     ...offer.current.map((i) => ({ ...i, group: "이 대화" })),
-    ...(mates ? [] : [{ group: "앱", label: "폴더 열기", run: () => void pick() }]),
-    { group: "앱", label: "터미널", run: showTerminals },
-    { group: "앱", label: "파일", about: "보고, 고치고, 올리고, 내려받기", run: () => setFiles(current?.cwd ?? "") },
-    { group: "앱", label: "활동", about: "모든 컴퓨터의 열린 대화와 한 일", run: () => setActivity(true) },
-    { group: "앱", label: "새 창", run: () => void bridge.newWindow() },
-    ...(Object.keys(SPACES) as Space[]).filter((s) => s !== space).map((s) => ({ group: "작업 공간", label: SPACES[s], run: () => onGo({ host, space: s }) })),
-    ...props.hosts.filter((h) => h.id !== host).map((h) => ({ group: "컴퓨터", label: h.name, run: () => onGo({ host: h.id }) })),
-    { group: "앱", label: "컴퓨터 추가와 관리", run: () => setManaging(true) },
-    ...(status ? Object.entries(TABS).map(([tab, label]) => ({ group: "Pi 관리", label, run: () => setPi(tab as Tab) })) : []),
-    ...(space === "agent" ? [{ group: "앱", label: "Agent 관리", run: () => setAgent(true) }] : []),
-    { group: "앱", label: "화면 모양", about: "어둡게, 밝게, 글자 크기", run: () => setLooking(true) },
-    ...(mates ? [] : [{ group: "앱", label: "휴지통", about: "지운 대화 되살리기", run: () => setTrash(true) }]),
-    ...(afar ? [] : [{ group: "앱", label: "다른 기기에서 접속", run: () => setSharing(true) }]),
-    { group: "앱", label: "문제 알리기", run: () => setReporting(true) },
-    ...past.map((s) => ({ group: s.archived ? "보관한 대화" : "지난 대화", label: titleOf(s), about: s.cwd, disabled: s.cwdMissing || !!opening, run: () => void open(s.cwd, s.path) })),
+    ...(mates ? [] : [{ group: "앱", label: "폴더 열기", icon: <FolderPlus />, run: () => void pick() }]),
+    { group: "앱", label: "터미널", icon: <SquareTerminal />, run: showTerminals },
+    { group: "앱", label: "파일", icon: <Folder />, about: "보고, 고치고, 올리고, 내려받기", run: () => setFiles(current?.cwd ?? "") },
+    { group: "앱", label: "활동", icon: <ActivityIcon />, about: "모든 컴퓨터의 열린 대화와 한 일", run: () => setActivity(true) },
+    { group: "앱", label: "새 창", icon: <SquareArrowOutUpRight />, run: () => void bridge.newWindow() },
+    ...(Object.keys(SPACES) as Space[]).filter((s) => s !== space).map((s) => ({ group: "작업 공간", icon: <LayoutGrid />, label: SPACES[s], run: () => onGo({ host, space: s }) })),
+    ...props.hosts.filter((h) => h.id !== host).map((h) => ({ group: "컴퓨터", icon: <Monitor />, label: h.name, run: () => onGo({ host: h.id }) })),
+    { group: "앱", label: "컴퓨터 추가와 관리", icon: <MonitorCog />, run: () => setManaging(true) },
+    ...(status ? Object.entries(TABS).map(([tab, label]) => ({ group: "Pi 관리", icon: <Blocks />, label, run: () => setPi(tab as Tab) })) : []),
+    ...(space === "agent" ? [{ group: "앱", label: "Agent 관리", icon: <Bot />, run: () => setAgent(true) }] : []),
+    { group: "앱", label: "화면 모양", icon: <PaletteIcon />, about: "어둡게, 밝게, 글자 크기", run: () => setLooking(true) },
+    ...(mates ? [] : [{ group: "앱", label: "휴지통", icon: <Trash2 />, about: "지운 대화 되살리기", run: () => setTrash(true) }]),
+    ...(afar ? [] : [{ group: "앱", label: "다른 기기에서 접속", icon: <Smartphone />, run: () => setSharing(true) }]),
+    { group: "앱", label: "문제 알리기", icon: <MessageSquareWarning />, run: () => setReporting(true) },
+    ...past.map((s) => ({ group: s.archived ? "보관한 대화" : "지난 대화", icon: <HistoryIcon />, label: titleOf(s), about: s.cwd, disabled: s.cwdMissing || !!opening, run: () => void open(s.cwd, s.path) })),
+  ];
+  const more: MenuItem[] = [
+    { label: "화면 모양", icon: <PaletteIcon />, run: () => setLooking(true) },
+    ...(notices === "on" ? [{ label: "알림 시험", icon: <Bell />, run: () => void allowNotices() }] : []),
+    ...(afar ? [] : [{ label: "다른 기기에서 접속", icon: <Smartphone />, run: () => setSharing(true) }]),
+    ...(viewer ? [] : [{ label: "문제 알리기", icon: <MessageSquareWarning />, run: () => setReporting(true) }]),
+    ...(afar ? [{ label: "로그아웃", icon: <LogOut />, apart: true, run: () => void bridge.logout() }] : []),
   ];
   const piProblem = status && !isReady(status) && (status.piError || status.node.error || "Pi를 쓸 수 없습니다");
 
@@ -460,42 +495,26 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     <div className={`app${selected ? " open" : ""}${panel ? " with-terminal" : ""}`}>
       <aside className="sidebar">
         <header>
-          <strong>Pi Desktop</strong>
-          <span>
-            {!viewer && (
-              <button className="ghost" title="무엇이든 찾기 (Ctrl+K)" aria-label="무엇이든 찾기" onClick={() => setPalette("")}>
-                ⌕
-              </button>
-            )}
-            {!viewer && (
-              <button className="ghost" title="터미널" aria-label="터미널" onClick={showTerminals}>
-                ›_
-              </button>
-            )}
-            {!viewer && (
-              <button className="ghost" title="파일" aria-label="파일" onClick={() => setFiles(current?.cwd ?? "")}>
-                🗀
-              </button>
-            )}
-            <button className="ghost" title="새 창" aria-label="새 창" onClick={() => void bridge.newWindow()}>
-              ⧉
-            </button>
-          </span>
-        </header>
-        <div className="hosts">
-          <select aria-label="컴퓨터" value={host} onChange={(e) => onGo({ host: e.target.value })}>
-            {props.hosts.map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.name}
-              </option>
-            ))}
-          </select>
+          <img src={mark} alt="" />
+          <div className="hosts">
+            <strong>Pi Desktop</strong>
+            <select aria-label="컴퓨터" title="어느 컴퓨터의 Pi와 이야기할지" value={host} onChange={(e) => onGo({ host: e.target.value })}>
+              {props.hosts.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name}
+                </option>
+              ))}
+            </select>
+          </div>
           {!viewer && (
             <button className="ghost" title="컴퓨터 추가와 관리" aria-label="컴퓨터 추가와 관리" onClick={() => setManaging(true)}>
-              ＋
+              <MonitorCog />
             </button>
           )}
-        </div>
+          <button className="ghost" title="새 창" aria-label="새 창" onClick={() => void bridge.newWindow()}>
+            <SquareArrowOutUpRight />
+          </button>
+        </header>
         {spaces.length > 1 && <div className="spaces" role="radiogroup" aria-label="작업 공간">
           {spaces.map((s) => (
             <button key={s} role="radio" aria-checked={s === space} onClick={() => onGo({ host, space: s })}>
@@ -513,12 +532,35 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
         ) : (
           !mates && (
             <button className="primary" onClick={() => void pick()} disabled={!!opening}>
+              {opening ? <LoaderCircle className="spin" /> : <FolderPlus />}
               {opening ? `${opening} 여는 중…` : "폴더 열기"}
             </button>
           )
         )}
+        {!viewer && (
+          <>
+            <button className="search" aria-label="무엇이든 찾기" onClick={() => setPalette("")}>
+              <Search /> 찾기 <kbd>{MAC ? "⌘K" : "Ctrl K"}</kbd>
+            </button>
+            <div className="tiles">
+              <button onClick={showTerminals}>
+                <SquareTerminal />
+                터미널
+              </button>
+              <button onClick={() => setFiles(current?.cwd ?? "")}>
+                <Folder />
+                파일
+              </button>
+              <button title="모든 컴퓨터의 열린 대화와, 이 앱에서 한 일" onClick={() => setActivity(true)}>
+                <ActivityIcon />
+                활동
+              </button>
+            </div>
+          </>
+        )}
         <nav aria-label={mates ? "Mate" : "대화 목록"}>
           {mates && <Nav mate={mate} away={mateAway} page={selected} onPage={select} />}
+          {!!list?.length && <h2>열린 대화</h2>}
           {list?.map((s) => (
             <div key={s.sessionId} className={`entry${s.sessionId === selected ? " selected" : ""}`}>
               <button onClick={() => select(s.sessionId)} title={s.cwd}>
@@ -528,74 +570,71 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
               </button>
               {!viewer && (
                 <button className="ghost close" title="대화 닫기 (파일은 남습니다)" aria-label="대화 닫기" onClick={() => void close(s)}>
-                  ×
+                  <X />
                 </button>
               )}
             </div>
           ))}
           {!list && !away && <p className="hint">{host === "local" ? "불러오는 중…" : "연결하는 중… 처음에는 필요한 프로그램을 보내느라 조금 걸립니다."}</p>}
           {list?.length === 0 && !viewer && !mates && <p className="hint">{space ? "Agent는 파일을 바꾸거나 명령을 실행하기 전에 묻고, 알게 된 것을 기억합니다. " : ""}폴더를 열면 대화가 시작됩니다.</p>}
-          {!mates && <History list={past} disabled={!!opening} onOpen={(s) => void open(s.cwd, s.path)} onManage={viewer ? undefined : setManaged} />}
-          {!mates && !viewer && list && (
-            <button className="ghost arrive" title="다른 컴퓨터에서 “다른 컴퓨터로 옮기기”로 만든 파일을 엽니다" disabled={!!opening} onClick={() => arrival.current!.click()}>
-              옮겨 온 대화 열기
-            </button>
-          )}
-          {!mates && !viewer && list && (
-            <button className="ghost arrive" onClick={() => setTrash(true)}>
-              휴지통
-            </button>
+          {!mates && (
+            <History
+              list={past}
+              disabled={!!opening}
+              onOpen={(s) => void open(s.cwd, s.path)}
+              onManage={viewer ? undefined : setManaged}
+              actions={
+                !viewer &&
+                list && (
+                  <>
+                    <button
+                      className="ghost"
+                      title="옮겨 온 대화 열기: 다른 컴퓨터에서 “다른 컴퓨터로 옮기기”로 만든 파일"
+                      aria-label="옮겨 온 대화 열기"
+                      disabled={!!opening}
+                      onClick={() => arrival.current!.click()}
+                    >
+                      <FileInput />
+                    </button>
+                    <button className="ghost" title="휴지통" aria-label="휴지통" onClick={() => setTrash(true)}>
+                      <Trash2 />
+                    </button>
+                  </>
+                )
+              }
+            />
           )}
           <input ref={arrival} type="file" aria-label="옮겨 온 파일" hidden onChange={(e) => (setArriving(e.target.files?.[0]), (e.target.value = ""))} />
         </nav>
-        {notices !== "none" && (
-          <button className="ghost" onClick={() => void allowNotices()}>
-            {notices === "on" ? "알림 시험" : "작업이 끝나면 알림 받기"}
-          </button>
-        )}
-        {!viewer && (
-          <button className="ghost" title="모든 컴퓨터의 열린 대화와, 이 앱에서 한 일" onClick={() => setActivity(true)}>
-            활동
-          </button>
-        )}
-        {!viewer && status && (
-          <button className="ghost" title="Pi 업데이트와 로그인" onClick={() => setPi("pi")}>
-            Pi 관리
-          </button>
-        )}
-        {!viewer && space === "agent" && status && isReady(status) && (
-          <button className="ghost" title="예약, 지식, 스킬, 승인" onClick={() => setAgent(true)}>
-            Agent 관리
-          </button>
-        )}
-        {afar ? (
-          <button className="ghost" onClick={() => void bridge.logout()}>
-            로그아웃
-          </button>
-        ) : (
-          <button className="ghost" onClick={() => setSharing(true)}>
-            다른 기기에서 접속
-          </button>
-        )}
-        <button className="ghost" title="밝기, 색, 글자 크기" onClick={() => setLooking(true)}>
-          화면 모양
-        </button>
-        {!viewer && (
-          <button className="ghost" onClick={() => setReporting(true)}>
-            문제 알리기
-          </button>
-        )}
+        <div className="links">
+          {(notices === "ask" || notices === "blocked") && (
+            <button onClick={() => void allowNotices()}>
+              <Bell /> 작업이 끝나면 알림 받기
+            </button>
+          )}
+          {!viewer && status && (
+            <button title="Pi 업데이트와 로그인" onClick={() => setPi("pi")}>
+              <Blocks /> Pi 관리
+            </button>
+          )}
+          {!viewer && space === "agent" && status && isReady(status) && (
+            <button title="예약, 지식, 스킬, 승인" onClick={() => setAgent(true)}>
+              <Bot /> Agent 관리
+            </button>
+          )}
+        </div>
         {tested && (
           <p className="hint" role="status">
             {tested}
           </p>
         )}
-        {status && (
-          <footer title={status.pi?.cliPath}>
-            Pi {status.pi?.version ?? "없음"}
-            {version && ` · 앱 ${version.version}`}
-          </footer>
-        )}
+        <footer title={status?.pi?.cliPath}>
+          <span>
+            {status && `Pi ${status.pi?.version ?? "없음"}`}
+            {status && version && ` · 앱 ${version.version}`}
+          </span>
+          <Menu up label="앱 설정" icon={<SettingsIcon />} items={more} />
+        </footer>
       </aside>
       <Edge />
       <main>
@@ -616,7 +655,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
           <div className="banner error" role="alert">
             <span>{problem}</span>
             <button className="ghost" aria-label="지우기" onClick={() => setProblem("")}>
-              ×
+              <X />
             </button>
           </div>
         )}
@@ -669,6 +708,8 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             onPalette={(query = "") => setPalette(query)}
             offer={offer}
             onTerminal={(kind, cwd) => void openTerminal(kind, cwd)}
+            terminals={panel}
+            onTerminals={panel ? hideTerminals : showTerminals}
             onChanged={() => void refresh()}
             onMove={setLeaving}
             onElsewhere={(file) => void pick((folder) => open(folder, undefined, file))}
@@ -677,7 +718,11 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             onBack={() => select("")}
           />
         ) : (
-          <div className="empty">왼쪽에서 대화를 고르거나 폴더를 여세요.</div>
+          <div className="empty welcome">
+            <img src={mark} alt="" />
+            <h2>무엇을 만들어 볼까요?</h2>
+            <p>왼쪽에서 대화를 고르거나 폴더를 여세요.</p>
+          </div>
         )}
         {panel && (
           <TerminalPanel

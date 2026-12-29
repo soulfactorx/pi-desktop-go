@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronLeft, Plus, SquareTerminal, X } from "lucide-react";
 import { lazy, Suspense } from "react";
 import type { Terminal } from "./bridge";
 import { folderName } from "./text";
@@ -24,25 +25,25 @@ export function TerminalPanel(props: {
     <section className="terminals" aria-label="터미널">
       <header>
         <button className="ghost back" aria-label="터미널 숨기기" onClick={props.onHide}>
-          ‹
+          <ChevronLeft />
         </button>
         <div role="tablist">
           {props.list.map((t) => (
             <span key={t.id} className={t.id === props.selected ? "tab selected" : "tab"}>
               <button role="tab" aria-selected={t.id === props.selected} title={t.cwd} onClick={() => props.onSelect(t.id)}>
-                {NAMES[t.kind] ?? folderName(t.cwd)}
+                <SquareTerminal /> {NAMES[t.kind] ?? folderName(t.cwd)}
               </button>
               <button className="ghost" aria-label="터미널 닫기" title="터미널 닫기" onClick={() => props.onCloseTerminal(t.id)}>
-                ×
+                <X />
               </button>
             </span>
           ))}
         </div>
         <button className="ghost" aria-label="새 터미널" title="새 터미널" onClick={props.onNew}>
-          ＋
+          <Plus />
         </button>
-        <button className="ghost hide" onClick={props.onHide} title="숨깁니다. 터미널은 계속됩니다">
-          숨기기
+        <button className="ghost hide" aria-label="숨기기" onClick={props.onHide} title="숨기기 (터미널은 계속됩니다)">
+          <ChevronDown />
         </button>
       </header>
       <Suspense fallback={<p className="hint">불러오는 중…</p>}>

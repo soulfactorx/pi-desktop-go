@@ -1,3 +1,4 @@
+import { ArrowUp, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ChatLine } from "../../../agentkit/mate/src/shared";
 import { Sure } from "../agent/parts";
@@ -96,16 +97,12 @@ export function Talk({ mate }: { mate: Mate }) {
             </div>
           )}
           <form
-            className="line"
+            className="card"
             onSubmit={(e) => {
               e.preventDefault();
               void send(text);
             }}
           >
-            <button type="button" className="ghost" title="이미지 붙이기" aria-label="이미지 붙이기" onClick={() => chooser.current!.click()}>
-              ＋
-            </button>
-            <input ref={chooser} type="file" accept="image/*" multiple hidden onChange={(e) => (attach([...(e.target.files ?? [])]), (e.target.value = ""))} />
             <textarea
               ref={area}
               rows={1}
@@ -125,18 +122,24 @@ export function Talk({ mate }: { mate: Mate }) {
                 void send(text);
               }}
             />
-            <button className="primary" disabled={sending || (!text.trim() && pictures.length === 0)}>
-              보내기
-            </button>
-          </form>
-          {lines.length > 0 && (
-            <div className="info">
-              <button className="ghost" title="지금까지의 대화는 남기고 새로 시작합니다" onClick={() => void send("/new")}>
-                새 대화
+            <div className="line">
+              <button type="button" className="ghost" title="이미지 붙이기" aria-label="이미지 붙이기" onClick={() => chooser.current!.click()}>
+                <Plus />
               </button>
-              <Sure label="대화 지우기" sure="휴지통으로 옮기기" disabled={mate.busy} onSure={() => void run(() => call("clearChat"))} />
+              <input ref={chooser} type="file" accept="image/*" multiple hidden onChange={(e) => (attach([...(e.target.files ?? [])]), (e.target.value = ""))} />
+              {lines.length > 0 && (
+                <div className="info">
+                  <button type="button" className="ghost" title="지금까지의 대화는 남기고 새로 시작합니다" onClick={() => void send("/new")}>
+                    새 대화
+                  </button>
+                  <Sure label="대화 지우기" sure="휴지통으로 옮기기" disabled={mate.busy} onSure={() => void run(() => call("clearChat"))} />
+                </div>
+              )}
+              <button className="primary send" title="보내기" aria-label="보내기" disabled={sending || (!text.trim() && pictures.length === 0)}>
+                <ArrowUp />
+              </button>
             </div>
-          )}
+          </form>
         </div>
       </div>
     </>
@@ -145,7 +148,7 @@ export function Talk({ mate }: { mate: Mate }) {
 
 function Line(props: { line: ChatLine; open: boolean; disabled: boolean; onAnswer: (text: string) => void }) {
   const { line } = props;
-  if (line.kind === "divider") return <div className="notice">── {line.text || "새 대화"} ──</div>;
+  if (line.kind === "divider") return <div className="notice divider" role="separator">{line.text || "새 대화"}</div>;
   if (line.role === "user")
     return (
       <div className="user" title={at(line.at)}>
