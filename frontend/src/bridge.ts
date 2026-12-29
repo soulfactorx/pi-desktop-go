@@ -359,11 +359,15 @@ export interface UpdateStatus {
   version: string;
   /** Fetched, and waits to be started */
   ready?: string;
+  /** Being fetched now */
+  fetching?: string;
   /** For the user to fetch, from the page */
   newer?: string;
   page?: string;
 }
 export const updateStatus = () => call<UpdateStatus>("UpdateStatus");
+/** Looks for a newer version now, and answers once it is fetched. */
+export const checkUpdate = () => call<UpdateStatus>("CheckUpdate");
 export const applyUpdate = () => call<void>("ApplyUpdate");
 export const hostLog = (host: string) => call<string>("HostLog", host);
 export const piStatus = (host: string) => call<PiStatus>("PiStatus", host);

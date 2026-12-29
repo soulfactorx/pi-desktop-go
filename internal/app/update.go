@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -15,6 +17,8 @@ type UpdateStatus struct {
 	Version string `json:"version"`
 	// Ready is a newer one that was fetched and waits to be started.
 	Ready string `json:"ready,omitempty"`
+	// Fetching is a newer one that is being fetched.
+	Fetching string `json:"fetching,omitempty"`
 	// Newer is one for the user to fetch from Page.
 	Newer string `json:"newer,omitempty"`
 	Page  string `json:"page,omitempty"`
@@ -26,16 +30,30 @@ func SetUpdater(a *App, u *update.Updater) { a.updater = u }
 func (a *App) UpdateStatus() UpdateStatus {
 	s := UpdateStatus{Version: update.Version}
 	if a.updater != nil {
-		s.Ready, s.Newer, s.Page = a.updater.Ready(), a.updater.Newer(), update.Releases()+"/latest"
+		s.Ready, s.Fetching, s.Newer, s.Page = a.updater.Ready(), a.updater.Fetching(), a.updater.Newer(), update.Releases()+"/latest"
 	}
 	return s
+}
+
+var errNoUpdates = errors.New("이 앱은 스스로 업데이트하지 않습니다")
+
+// CheckUpdate looks for a newer version now, not at the next hour, and
+// returns once it is fetched. That goes on when the page that asked is gone.
+func (a *App) CheckUpdate() (UpdateStatus, error) {
+	if a.updater == nil {
+		return a.UpdateStatus(), errNoUpdates
+	}
+	if err := a.updater.Check(context.Background()); err != nil {
+		return a.UpdateStatus(), fmt.Errorf("업데이트를 확인하지 못했습니다: %w", err)
+	}
+	return a.UpdateStatus(), nil
 }
 
 // ApplyUpdate starts the newer version in the place of this one. The page
 // sees by the version when it is there.
 func (a *App) ApplyUpdate() error {
 	if a.updater == nil {
-		return errors.New("이 앱은 스스로 업데이트하지 않습니다")
+		return errNoUpdates
 	}
 	return a.updater.Apply()
 }
