@@ -213,10 +213,28 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     };
   }, [checkVersion]);
   const [updating, setUpdating] = useState(false);
-  const update = () =>
+  const [checking, setChecking] = useState(false);
+  const [newest, setNewest] = useState(false);
+  useEffect(() => {
+    if (!newest) return;
+    const timer = setTimeout(() => setNewest(false), 10_000); // it was so when asked
+    return () => clearTimeout(timer);
+  }, [newest]);
+  const update = (look = false) =>
     attempt(async () => {
+      setNewest(false);
       setUpdating(true);
+      let timer: ReturnType<typeof setInterval> | undefined;
       try {
+        if (look && !version?.ready) {
+          setChecking(true);
+          timer = setInterval(() => void checkVersion().catch(() => {}), 1000); // says when it fetches
+          const now = await bridge.checkUpdate();
+          clearInterval(timer);
+          setChecking(false);
+          setVersion(now);
+          if (!now.ready) return setNewest(!now.newer);
+        }
         await bridge.applyUpdate();
         for (let i = 0; i < 30; i++) {
           await new Promise((r) => setTimeout(r, 500));
@@ -224,6 +242,8 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
         }
         throw new Error("새 버전이 뜨지 않았습니다. 서버를 다시 켜 보세요");
       } finally {
+        clearInterval(timer);
+        setChecking(false);
         setUpdating(false);
       }
     });
@@ -628,11 +648,34 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             {tested}
           </p>
         )}
-        <footer title={status?.pi?.cliPath}>
-          <span>
-            {status && `Pi ${status.pi?.version ?? "없음"}`}
-            {status && version && ` · 앱 ${version.version}`}
-          </span>
+        {(updating || newest) && (
+          <p className="hint" role="status">
+            {!updating
+              ? "지금 앱이 가장 새 버전입니다."
+              : !checking
+                ? "새 버전으로 바꾸는 중…"
+                : version?.fetching
+                  ? `새 버전(${version.fetching})을 받는 중… 다 받으면 바로 바뀝니다.`
+                  : "새 버전을 확인하는 중…"}
+          </p>
+        )}
+        <footer>
+          {viewer ? (
+            <span>{[status && `Pi ${status.pi?.version ?? "없음"}`, version && `앱 ${version.version}`].filter(Boolean).join(" · ")}</span>
+          ) : (
+            <span className="versions">
+              {status && (
+                <button title={["Pi의 새 버전 확인", status.pi?.cliPath].filter(Boolean).join("\n")} onClick={() => setPi("pi")}>
+                  Pi {status.pi?.version ?? "없음"}
+                </button>
+              )}
+              {version && (
+                <button title="앱의 새 버전을 확인하고, 있으면 바로 바꾸기" disabled={updating} onClick={() => void update(true)}>
+                  앱 {version.version}
+                </button>
+              )}
+            </span>
+          )}
           <Menu up label="앱 설정" icon={<SettingsIcon />} items={more} />
         </footer>
       </aside>

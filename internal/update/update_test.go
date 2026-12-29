@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -41,12 +42,15 @@ func TestUpdate(t *testing.T) {
 	}
 	var m Manifest
 	var program string
+	var u *Updater
+	var during []string // what was said to be fetched, at each fetch
 	files := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asset := Server + "-" + runtime.GOOS + "-" + runtime.GOARCH
 		switch r.URL.Path {
 		case "/latest/download/" + asset + ".json":
 			_ = json.NewEncoder(w).Encode(m)
 		case "/download/v" + m.Version + "/" + asset + ".gz":
+			during = append(during, u.Fetching())
 			var b bytes.Buffer
 			z := gzip.NewWriter(&b)
 			_, _ = z.Write([]byte(program))
@@ -58,7 +62,7 @@ func TestUpdate(t *testing.T) {
 	}))
 	defer files.Close()
 	started := make(chan string, 1)
-	u := &Updater{name: Server, base: files.URL, exe: exe, client: files.Client(), start: func(exe string) error {
+	u = &Updater{name: Server, base: files.URL, exe: exe, client: files.Client(), start: func(exe string) error {
 		started <- exe
 		return nil
 	}}
@@ -91,8 +95,16 @@ func TestUpdate(t *testing.T) {
 	}
 
 	release("0.1.2", "#!/bin/sh\n[ \"$1\" = -check ] && echo 0.1.2\n")
-	if err := u.Check(t.Context()); err != nil || u.Ready() != "0.1.2" {
+	during = nil
+	both := make(chan error, 2) // the hour's and the user's
+	for range 2 {
+		go func() { both <- u.Check(t.Context()) }()
+	}
+	if err := errors.Join(<-both, <-both); err != nil || u.Ready() != "0.1.2" {
 		t.Fatal(err, u.Ready())
+	}
+	if len(during) != 1 || during[0] != "0.1.2" || u.Fetching() != "" {
+		t.Fatal("fetched", during, u.Fetching())
 	}
 	if err := u.Apply(); err != nil {
 		t.Fatal(err)

@@ -606,6 +606,40 @@ test("새 버전을 누르면 바뀌고, 화면이 쓰던 글을 두고 새로 �
   await expect(page.getByLabel("메시지", { exact: true })).toHaveValue("쓰던 글");
 });
 
+test("버전을 누르면 새 버전을 찾아 받고 바로 바뀐다", async ({ page }) => {
+  let status: Record<string, string> = { version: "0.1.1" };
+  let answer = () => {};
+  await page.route("**/api/call/UpdateStatus", (route) => route.fulfill({ json: status }));
+  await page.route("**/api/call/CheckUpdate", async (route) => {
+    await new Promise<void>((r) => (answer = r));
+    await route.fulfill({ json: status });
+  });
+  await page.route("**/api/call/ApplyUpdate", (route) => {
+    status = { version: "0.1.2" };
+    return route.fulfill({ json: null });
+  });
+  await page.goto(url());
+  const button = page.getByRole("button", { name: "앱 0.1.1" });
+  const said = page.locator(".sidebar").getByRole("status");
+  await button.click();
+  await expect(said).toContainText("확인하는 중");
+  await expect(button).toBeDisabled();
+  answer();
+  await expect(said).toContainText("가장 새 버전입니다");
+
+  await button.click();
+  status = { version: "0.1.1", fetching: "0.1.2" };
+  await expect(said).toContainText("새 버전(0.1.2)을 받는 중");
+  status = { version: "0.1.1", ready: "0.1.2" };
+  answer();
+  await expect(page.getByRole("button", { name: "앱 0.1.2" })).toBeEnabled();
+
+  // This server is no release, and says so.
+  await page.unroute("**/api/call/CheckUpdate");
+  await page.getByRole("button", { name: "앱 0.1.2" }).click();
+  await expect(page.getByRole("alert")).toContainText("스스로 업데이트하지 않습니다");
+});
+
 test("Pi가 없는 컴퓨터에서 화면만으로 설치하고, 로그인하고, 업데이트한다", async ({ page }) => {
   test.skip(process.platform === "win32");
   // The installer is Pi's own; what brings it is a stand-in.

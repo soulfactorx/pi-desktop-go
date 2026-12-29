@@ -63,9 +63,12 @@ type Updater struct {
 	// Quit ends the program, where a new one can't run in its process.
 	Quit func()
 
-	mu    sync.Mutex
-	ready string
-	newer string
+	checking sync.Mutex // one Check at a time: they write the same file
+
+	mu       sync.Mutex
+	ready    string
+	newer    string
+	fetching string
 }
 
 // Releases is the address the releases are under.
@@ -135,6 +138,19 @@ func (u *Updater) Newer() string {
 	return u.newer
 }
 
+// Fetching is the version that is being fetched now, if any.
+func (u *Updater) Fetching() string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.fetching
+}
+
+func (u *Updater) setFetching(version string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.fetching = version
+}
+
 func (u *Updater) setReady(version string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -149,8 +165,10 @@ func (u *Updater) file() string {
 }
 
 // Check fetches the newest release if it is newer than this program, and
-// has it try itself out.
+// has it try itself out. While another Check runs it waits for that one.
 func (u *Updater) Check(ctx context.Context) error {
+	u.checking.Lock()
+	defer u.checking.Unlock()
 	asset := fmt.Sprintf("%s-%s-%s", u.name, runtime.GOOS, runtime.GOARCH)
 	if u.tells {
 		asset = u.name + "-macos" // for all its processors
@@ -174,6 +192,8 @@ func (u *Updater) Check(ctx context.Context) error {
 		u.mu.Unlock()
 		return nil
 	}
+	u.setFetching(m.Version)
+	defer u.setFetching("")
 	// By its own name: "latest" may be another one by now.
 	r, err = u.get(ctx, "/download/v"+m.Version+"/"+asset+".gz")
 	if err != nil {

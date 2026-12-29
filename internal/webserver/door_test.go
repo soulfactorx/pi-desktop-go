@@ -93,6 +93,7 @@ func TestDoor(t *testing.T) {
 		"ListDir":       `["local","/"]`,
 		"SaveHost":      `["",{}]`,
 		"ApplyUpdate":   `[]`,
+		"CheckUpdate":   `[]`,
 		"Access":        `[]`,
 	} {
 		check("viewer: "+method, 403, viewer, "POST", "/api/call/"+method, args)

@@ -115,6 +115,9 @@ kbd { font: inherit; font-size: 11px; line-height: 1.5; color: var(--soft); bord
 .links button:hover:enabled { background: var(--hover); border-color: transparent; }
 .links .lucide { color: var(--soft); }
 .sidebar footer { display: flex; align-items: center; justify-content: space-between; color: var(--soft); font-size: 12px; padding-left: 8px; margin-top: -6px; }
+.versions { display: flex; flex-wrap: wrap; margin-left: -6px; }
+.versions button { padding: 3px 6px; border: 0; background: none; color: inherit; font-size: inherit; }
+.versions button:hover:enabled { background: var(--selected); color: var(--text); }
 .hosts { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
 .hosts strong { line-height: 1.3; }
 .hosts select { max-width: 100%; border: 0; border-radius: 4px; padding: 0 16px 0 0; font-size: 12px; line-height: 1.4; color: var(--soft); background-color: transparent; background-position: right center; background-size: 12px; text-overflow: ellipsis; }
@@ -517,6 +520,7 @@ button.link, button.link:hover:enabled { background: none; border: 0; padding: 0
   .links, .sidebar nav { margin-inline: -14px; padding-inline: 14px; }
   .sidebar h2 button.ghost, .sidebar footer .menu > button.ghost { width: 44px; height: 44px; }
   .sidebar footer { margin-top: -4px; }
+  .versions button { min-height: 44px; }
   .entry > button:first-child { padding: 10px 6px; }
   .entry button.close, .chat > header button.back, .terminals header button.back { width: 44px; height: 44px; margin: 0; }
   .chat > header button.back, .terminals header button.back { display: grid; }
