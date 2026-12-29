@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"errors"
@@ -164,6 +165,9 @@ type Desktop struct {
 
 	mu     sync.Mutex
 	opened int
+
+	// notices shows the system's notices, once it can.
+	notices atomic.Pointer[notifications.NotificationService]
 }
 
 // NewWindow opens another window. Each shows what it likes; the
@@ -234,14 +238,29 @@ func (d *Desktop) notify(a *app.App) {
 		return
 	}
 	n.OnNotificationResponse(func(notifications.NotificationResult) { d.show() })
+	d.notices.Store(n)
 	looking := func() bool {
 		return slices.ContainsFunc(d.app.Window.GetAll(), func(w application.Window) bool { return w.IsFocused() })
 	}
 	app.Watch(context.Background(), a, looking, func(v app.Notice) {
-		if err := n.SendNotification(notifications.NotificationOptions{ID: v.Session, Title: v.Title, Body: v.Text}); err != nil {
+		if !a.NoticesOn() {
+			return
+		}
+		// The agent's tasks are of no conversation, and without an ID nothing is shown.
+		if err := n.SendNotification(notifications.NotificationOptions{ID: cmp.Or(v.Session, "task "+v.Title), Title: v.Title, Body: v.Text}); err != nil {
 			log.Print("notifications: ", err)
 		}
 	})
+}
+
+// TestNotice shows a notice the way the others come, also while the window is
+// looked at.
+func (d *Desktop) TestNotice() error {
+	n := d.notices.Load()
+	if n == nil {
+		return errors.New("이 시스템에서 알림을 쓸 수 없습니다. 시스템의 알림 설정에서 Pi Desktop을 허용했는지 보고, 앱을 다시 켜세요")
+	}
+	return n.SendNotification(notifications.NotificationOptions{ID: "test", Title: "Pi Desktop", Body: "알림이 잘 옵니다"})
 }
 
 func (d *Desktop) addTray() {

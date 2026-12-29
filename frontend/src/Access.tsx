@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import * as bridge from "./bridge";
 import type { Access as State } from "./bridge";
-import { Modal } from "./dialogs";
 import { message } from "./text";
 
 /** Opens the app to browsers on other devices, and closes it. */
-export function Access(props: { onClose: () => void }) {
+export function Access() {
   const [state, setState] = useState<State>();
   /** A password that was just made: shown this once */
   const [made, setMade] = useState<{ password: string; viewer: boolean }>();
@@ -34,8 +33,7 @@ export function Access(props: { onClose: () => void }) {
     });
 
   return (
-    <Modal label="다른 기기에서 접속" onClose={props.onClose}>
-      <h2>다른 기기에서 접속</h2>
+    <div className="page">
       <p className="hint">
         같은 Wi-Fi나 Tailscale 같은 VPN에 있는 PC, 태블릿, 휴대폰의 브라우저로 이 앱을 씁니다. 암호화한 연결만 받고, 비밀번호로 들어온 사람은 이 기기에서 프로그램을
         실행할 수 있습니다.
@@ -93,13 +91,12 @@ export function Access(props: { onClose: () => void }) {
             접속 끄기
           </button>
         )}
-        <button onClick={props.onClose}>닫기</button>
         {state && !state.on && (
           <button className="primary" disabled={busy} onClick={() => void open()}>
             접속 켜기
           </button>
         )}
       </div>
-    </Modal>
+    </div>
   );
 }

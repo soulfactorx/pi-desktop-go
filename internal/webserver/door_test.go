@@ -82,6 +82,7 @@ func TestDoor(t *testing.T) {
 	check("another site", 403, owner, "POST", "/api/call/Notifies", "[]", "Origin", "https://evil.example")
 	check("passwords from afar", 403, owner, "POST", "/api/call/NewPassword", "[false]")
 	check("closing from afar", 403, owner, "POST", "/api/call/SetAccess", "[false]")
+	check("its notices from afar", 403, owner, "POST", "/api/call/SetNoticesOn", "[false]")
 
 	check("viewer signs in", 200, viewer, "POST", "/api/login", `{"password":"`+looks+`"}`)
 	check("viewer looks", 200, viewer, "POST", "/api/call/UpdateStatus", "[]")
