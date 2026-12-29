@@ -89,8 +89,8 @@ export interface MenuItem {
   apart?: boolean;
 }
 
-/** A button with a list of things to do under it, or over it. */
-export function Menu(props: { label: string; items: MenuItem[]; up?: boolean; icon?: ReactNode }) {
+/** A button with a list of things to do under it. */
+export function Menu(props: { label: string; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
   const at = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -106,9 +106,9 @@ export function Menu(props: { label: string; items: MenuItem[]; up?: boolean; ic
     };
   }, [open]);
   return (
-    <div className={props.up ? "menu up" : "menu"} ref={at}>
+    <div className="menu" ref={at}>
       <button className="ghost" aria-label={props.label} title={props.label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {props.icon ?? <Ellipsis />}
+        <Ellipsis />
       </button>
       {open && (
         <div role="menu">

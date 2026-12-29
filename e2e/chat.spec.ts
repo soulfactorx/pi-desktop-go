@@ -165,10 +165,11 @@ const menu = async (page: Page, item: string) => {
   await page.getByRole("menuitem", { name: item }).click();
 };
 
-/** What is under the gear at the end of the list */
-const settings = async (page: Page, item: string) => {
-  await page.getByRole("button", { name: "앱 설정" }).click();
-  await page.getByRole("menuitem", { name: item }).click();
+/** The app's own settings, at one of their pages */
+const settings = async (page: Page, tab: string) => {
+  await page.getByRole("button", { name: "설정", exact: true }).click();
+  await page.getByRole("tab", { name: tab }).click();
+  return page.getByRole("dialog", { name: "설정" });
 };
 
 test("닫은 대화를 지난 대화에서 다시 열고, 이름을 바꾼다", async ({ page }) => {
@@ -284,6 +285,7 @@ test("무엇이든 찾아 하고, 화면 모양을 바꾸고, 새 폴더를 만�
   await page.getByLabel("찾을 것").press("Enter");
   await page.getByRole("radio", { name: "어둡게" }).click();
   await page.getByRole("radio", { name: /터미널/ }).click();
+  await page.getByRole("tab", { name: "일반" }).click();
   await page.getByRole("checkbox", { name: "Mate" }).uncheck();
   await expect(page.getByRole("radiogroup", { name: "작업 공간" }).getByRole("radio")).toHaveText(["Pi", "Agent"]);
   const background = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
@@ -493,7 +495,7 @@ test("Pi가 보낸 것을 보고, 문제를 가려서 알린다", async ({ page,
   await expect(events.locator("pre")).toHaveCount(0);
   await events.getByRole("button", { name: "닫기" }).click();
 
-  await settings(page, "문제 알리기");
+  await (await settings(page, "일반")).getByRole("button", { name: "문제 알리기" }).click();
   await page.getByLabel("한 줄로").fill("안 됩니다");
   await page.getByLabel(/무엇을 했고/).fill("token=abcdef12345 을 넣었어요");
   await page.getByLabel(/프로그램 기록/).check();
@@ -586,8 +588,20 @@ test("알림을 켜면 서버가 푸시로 보내고, 누르면 그 대화가 �
   await say(page, "첫째");
   await expect(log(page)).toContainText("메아리: 첫째");
   await expect(() => expect(JSON.parse(readFileSync(join(home, "push.json"), "utf8")).subscriptions).toHaveLength(1)).toPass({ timeout: 5000 });
-  await settings(page, "알림 시험");
-  await expect(page.getByRole("alert")).toContainText("127.0.0.1:1"); // it was sent there, where nobody is
+  const box = await settings(page, "알림");
+  await box.getByRole("button", { name: "알림 시험" }).click();
+  await expect(box.getByRole("alert")).toContainText("127.0.0.1:1"); // it was sent there, where nobody is
+  // Turned off, it stays so when the page is loaded again.
+  const wanted = box.getByRole("checkbox", { name: /알림 받기/ });
+  await wanted.click();
+  await expect(wanted).not.toBeChecked();
+  await page.reload();
+  await settings(page, "알림");
+  await expect(wanted).not.toBeChecked();
+  await expect(box.getByRole("button", { name: "알림 시험" })).toHaveCount(0);
+  await wanted.click();
+  await expect(wanted).toBeChecked();
+  await box.getByRole("button", { name: "닫기" }).click();
   const first = (await sessions())[0]!.sessionId;
 
   const worker = await registered;
@@ -879,7 +893,10 @@ test("SDK로 코드를 돌리고, 글 파일을 붙이고, 확장을 저장하�
   await expect(page.getByRole("button", { name: "실행", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "닫기", exact: true }).click();
 
-  await menu(page, "다음 말 제안 켜기 (모델을 한 번 더 부름)");
+  // The conversation that is open hears of it.
+  const general = await settings(page, "일반");
+  await general.getByRole("checkbox", { name: /다음 말 제안/ }).check();
+  await general.getByRole("button", { name: "닫기" }).click();
   await page.locator(".composer input[type=file]").setInputFiles({ name: "a.md", mimeType: "text/markdown", buffer: Buffer.from("붙인 글") });
   const box = page.getByLabel("메시지", { exact: true });
   await expect(box).toHaveValue(/a\.md:\n```\n붙인 글\n```/);
@@ -1049,9 +1066,8 @@ test("다른 기기의 브라우저는 비밀번호로 들어오고, 보기 전�
   await say(other, "세기");
   await expect(log(page)).toContainText(counted, { timeout: 15_000 });
   await expect(log(other)).toContainText(counted);
-  await other.getByRole("button", { name: "앱 설정" }).click();
-  await expect(other.getByRole("menuitem", { name: "로그아웃" })).toBeVisible();
-  await expect(other.getByRole("menuitem", { name: "다른 기기에서 접속" })).toHaveCount(0);
+  await expect((await settings(other, "일반")).getByRole("button", { name: "로그아웃" })).toBeVisible();
+  await expect(other.getByRole("tab", { name: "다른 기기에서 접속" })).toHaveCount(0);
   await other.keyboard.press("Escape");
 
   await box.getByRole("button", { name: "보기 전용 비밀번호 만들기" }).click();

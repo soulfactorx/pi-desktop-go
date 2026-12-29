@@ -138,7 +138,11 @@ func notifyTermux(a *app.App, address string) bool {
 		return run("termux-notification", "--id", "pi-desktop-"+n.Session, "--title", n.Title, "--content", n.Text, "--action", "termux-open-url "+address)
 	}
 	app.SetNotifies(a, show)
-	app.Watch(context.Background(), a, func() bool { return app.Looking(a) }, func(n app.Notice) { _ = show(n) })
+	app.Watch(context.Background(), a, func() bool { return app.Looking(a) }, func(n app.Notice) {
+		if a.NoticesOn() {
+			_ = show(n)
+		}
+	})
 	return true
 }
 

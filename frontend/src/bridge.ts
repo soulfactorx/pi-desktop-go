@@ -415,6 +415,9 @@ export const hidden = () => call<void>("Hidden");
 export const pushKey = () => call<string>("PushKey");
 export const pushSubscribe = (subscription: PushSubscriptionJSON) => call<void>("PushSubscribe", subscription);
 export const testNotice = () => call<void>("TestNotice");
+/** Whether the machine itself shows notices, where it can: the desktop program, or a server with its own */
+export const noticesOn = () => call<boolean>("NoticesOn");
+export const setNoticesOn = (on: boolean) => call<void>("SetNoticesOn", on);
 export const history = (host: string, space: Space) => call<StoredSession[]>("History", host, space);
 export interface AgentImported {
   path: string;
@@ -654,6 +657,9 @@ export async function send(host: string, session: string, command: { type: strin
 export const pickFolder = isDesktop ? () => native<string>("main.Desktop.PickFolder", []) : undefined;
 
 export const newWindow = isDesktop ? () => native<void>("main.Desktop.NewWindow", []) : () => Promise.resolve(void window.open(location.href));
+
+/** Shows a notice of the desktop program's. */
+export const testDesktopNotice = () => native<void>("main.Desktop.TestNotice", []);
 
 /** The web view's own developer tools. A browser has its own way to them. */
 export const inspect = isDesktop ? () => native<void>("main.Desktop.Inspect", []) : undefined;

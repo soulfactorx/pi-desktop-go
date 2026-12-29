@@ -9,15 +9,12 @@ import {
   History as HistoryIcon,
   LayoutGrid,
   LoaderCircle,
-  LogOut,
   MessageCircle,
   MessageSquareWarning,
   Monitor,
   MonitorCog,
-  Palette as PaletteIcon,
   Search,
   Settings as SettingsIcon,
-  Smartphone,
   SquareArrowOutUpRight,
   SquareTerminal,
   Trash2,
@@ -26,13 +23,12 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as bridge from "./bridge";
 import type { HostEntry, PiStatus, SessionSummary, Space, StoredSession, Terminal } from "./bridge";
-import { Access } from "./Access";
 import { Activity } from "./Activity";
 import { AgentPanel } from "./agent/AgentPanel";
+import { AppSettings, OpenSettings, settingsPages, type SettingsPage } from "./AppSettings";
 import { Chat } from "./chat/Chat";
-import { Menu, Modal, type MenuItem } from "./dialogs";
+import { Modal, type MenuItem } from "./dialogs";
 import mark from "./icon.svg";
-import { Look } from "./Look";
 import { Palette, type Command } from "./Palette";
 import { PiPanel, TABS, type Tab } from "./PiPanel";
 import { ReportBox } from "./ReportBox";
@@ -61,6 +57,14 @@ const CHOSEN_HOST = "pi-desktop.host";
 const CHOSEN_SPACE = "pi-desktop.space";
 /** The version this page came from */
 let loaded: string | undefined;
+
+/** What the palette says of the settings' pages */
+const ABOUT: Record<SettingsPage, string> = {
+  general: "자동 실행, 다음 말 제안, 작업 공간",
+  notices: "켜고 끄기, 시험",
+  look: "어둡게, 밝게, 글자 크기",
+  access: "휴대폰이나 다른 PC의 브라우저로 쓰기",
+};
 
 const MAC = /Mac/.test(navigator.platform);
 
@@ -101,7 +105,7 @@ export function App() {
 /** One machine's conversations and terminals. */
 function Workspace(props: { host: string; space: Space; command?: string; hosts: HostEntry[]; onGo: (to: Place) => void; onHostsChanged: () => Promise<void> }) {
   const { host, space, onGo } = props;
-  const { viewer, afar } = bridge.signIn;
+  const { viewer } = bridge.signIn;
   const here = props.hosts.find((h) => h.id === host);
   /** The conversations of every workspace */
   const [everything, setList] = useState<SessionSummary[]>();
@@ -115,10 +119,10 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   const [away, setAway] = useState("");
   const [managing, setManaging] = useState(false);
   const [agent, setAgent] = useState(false);
-  const [sharing, setSharing] = useState(false);
+  /** What is shown of the app's own settings */
+  const [settings, setSettings] = useState<SettingsPage>();
   /** What to do with the folder that is being chosen */
   const [picking, setPicking] = useState<(folder: string) => void>();
-  const [looking, setLooking] = useState(false);
   const [hidden, setHidden] = useState(hiddenSpaces);
   /** The one that is shown now stays, so that a notice can lead to it */
   const spaces = (Object.keys(SPACES) as Space[]).filter((s) => s === space || !hidden.includes(s));
@@ -282,7 +286,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
       setTested("");
       const now = await notify.allow();
       setNotices(now);
-      if (now === "blocked") throw new Error("브라우저가 알림을 막고 있습니다. 주소창 왼쪽의 사이트 설정에서, 휴대폰이면 설정의 Chrome 알림에서도 허용한 뒤 다시 누르세요");
+      if (now === "blocked") throw new Error(notify.BLOCKED);
       if (now === "on") setTested(await notify.test());
     });
 
@@ -496,422 +500,430 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     { group: "앱", label: "컴퓨터 추가와 관리", icon: <MonitorCog />, run: () => setManaging(true) },
     ...(status ? Object.entries(TABS).map(([tab, label]) => ({ group: "Pi 관리", icon: <Blocks />, label, run: () => setPi(tab as Tab) })) : []),
     ...(space === "agent" ? [{ group: "앱", label: "Agent 관리", icon: <Bot />, run: () => setAgent(true) }] : []),
-    { group: "앱", label: "화면 모양", icon: <PaletteIcon />, about: "어둡게, 밝게, 글자 크기", run: () => setLooking(true) },
+    ...Object.entries(settingsPages()).map(([page, { name, icon }]) => ({ group: "설정", icon, label: name, about: ABOUT[page as SettingsPage], run: () => setSettings(page as SettingsPage) })),
     ...(mates ? [] : [{ group: "앱", label: "휴지통", icon: <Trash2 />, about: "지운 대화 되살리기", run: () => setTrash(true) }]),
-    ...(afar ? [] : [{ group: "앱", label: "다른 기기에서 접속", icon: <Smartphone />, run: () => setSharing(true) }]),
     { group: "앱", label: "문제 알리기", icon: <MessageSquareWarning />, run: () => setReporting(true) },
     ...past.map((s) => ({ group: s.archived ? "보관한 대화" : "지난 대화", icon: <HistoryIcon />, label: titleOf(s), about: s.cwd, disabled: s.cwdMissing || !!opening, run: () => void open(s.cwd, s.path) })),
-  ];
-  const more: MenuItem[] = [
-    { label: "화면 모양", icon: <PaletteIcon />, run: () => setLooking(true) },
-    ...(notices === "on" ? [{ label: "알림 시험", icon: <Bell />, run: () => void allowNotices() }] : []),
-    ...(afar ? [] : [{ label: "다른 기기에서 접속", icon: <Smartphone />, run: () => setSharing(true) }]),
-    ...(viewer ? [] : [{ label: "문제 알리기", icon: <MessageSquareWarning />, run: () => setReporting(true) }]),
-    ...(afar ? [{ label: "로그아웃", icon: <LogOut />, apart: true, run: () => void bridge.logout() }] : []),
   ];
   const piProblem = status && !isReady(status) && (status.piError || status.node.error || "Pi를 쓸 수 없습니다");
 
   return (
-    <div className={`app${selected ? " open" : ""}${panel ? " with-terminal" : ""}`}>
-      <aside className="sidebar">
-        <header>
-          <img src={mark} alt="" />
-          <div className="hosts">
-            <strong>Pi Desktop</strong>
-            <select aria-label="컴퓨터" title="어느 컴퓨터의 Pi와 이야기할지" value={host} onChange={(e) => onGo({ host: e.target.value })}>
-              {props.hosts.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          {!viewer && (
-            <button className="ghost" title="컴퓨터 추가와 관리" aria-label="컴퓨터 추가와 관리" onClick={() => setManaging(true)}>
-              <MonitorCog />
+    <OpenSettings.Provider value={setSettings}>
+      <div className={`app${selected ? " open" : ""}${panel ? " with-terminal" : ""}`}>
+        <aside className="sidebar">
+          <header>
+            <img src={mark} alt="" />
+            <div className="hosts">
+              <strong>Pi Desktop</strong>
+              <select aria-label="컴퓨터" title="어느 컴퓨터의 Pi와 이야기할지" value={host} onChange={(e) => onGo({ host: e.target.value })}>
+                {props.hosts.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {!viewer && (
+              <button className="ghost" title="컴퓨터 추가와 관리" aria-label="컴퓨터 추가와 관리" onClick={() => setManaging(true)}>
+                <MonitorCog />
+              </button>
+            )}
+            <button className="ghost" title="새 창" aria-label="새 창" onClick={() => void bridge.newWindow()}>
+              <SquareArrowOutUpRight />
             </button>
+          </header>
+          {spaces.length > 1 && <div className="spaces" role="radiogroup" aria-label="작업 공간">
+            {spaces.map((s) => (
+              <button key={s} role="radio" aria-checked={s === space} onClick={() => onGo({ host, space: s })}>
+                {SPACES[s]}
+                {s !== space && asking(s) > 0 && (
+                  <b className="count" title={`답을 기다리는 대화 ${asking(s)}개`}>
+                    {asking(s)}
+                  </b>
+                )}
+              </button>
+            ))}
+          </div>}
+          {viewer ? (
+            <p className="hint">보기 전용으로 들어왔습니다. 열린 대화를 볼 수 있습니다.</p>
+          ) : (
+            !mates && (
+              <button className="primary" onClick={() => void pick()} disabled={!!opening}>
+                {opening ? <LoaderCircle className="spin" /> : <FolderPlus />}
+                {opening ? `${opening} 여는 중…` : "폴더 열기"}
+              </button>
+            )
           )}
-          <button className="ghost" title="새 창" aria-label="새 창" onClick={() => void bridge.newWindow()}>
-            <SquareArrowOutUpRight />
-          </button>
-        </header>
-        {spaces.length > 1 && <div className="spaces" role="radiogroup" aria-label="작업 공간">
-          {spaces.map((s) => (
-            <button key={s} role="radio" aria-checked={s === space} onClick={() => onGo({ host, space: s })}>
-              {SPACES[s]}
-              {s !== space && asking(s) > 0 && (
-                <b className="count" title={`답을 기다리는 대화 ${asking(s)}개`}>
-                  {asking(s)}
-                </b>
-              )}
-            </button>
-          ))}
-        </div>}
-        {viewer ? (
-          <p className="hint">보기 전용으로 들어왔습니다. 열린 대화를 볼 수 있습니다.</p>
-        ) : (
-          !mates && (
-            <button className="primary" onClick={() => void pick()} disabled={!!opening}>
-              {opening ? <LoaderCircle className="spin" /> : <FolderPlus />}
-              {opening ? `${opening} 여는 중…` : "폴더 열기"}
-            </button>
-          )
-        )}
-        {!viewer && (
-          <>
-            <button className="search" aria-label="무엇이든 찾기" onClick={() => setPalette("")}>
-              <Search /> 찾기 <kbd>{MAC ? "⌘K" : "Ctrl K"}</kbd>
-            </button>
-            <div className="tiles">
-              <button onClick={showTerminals}>
-                <SquareTerminal />
-                터미널
+          {!viewer && (
+            <>
+              <button className="search" aria-label="무엇이든 찾기" onClick={() => setPalette("")}>
+                <Search /> 찾기 <kbd>{MAC ? "⌘K" : "Ctrl K"}</kbd>
               </button>
-              <button onClick={() => setFiles(current?.cwd ?? "")}>
-                <Folder />
-                파일
-              </button>
-              <button title="모든 컴퓨터의 열린 대화와, 이 앱에서 한 일" onClick={() => setActivity(true)}>
-                <ActivityIcon />
-                활동
-              </button>
-            </div>
-          </>
-        )}
-        <nav aria-label={mates ? "Mate" : "대화 목록"}>
-          {mates && <Nav mate={mate} away={mateAway} page={selected} onPage={select} />}
-          {!!list?.length && <h2>열린 대화</h2>}
-          {list?.map((s) => (
-            <div key={s.sessionId} className={`entry${s.sessionId === selected ? " selected" : ""}`}>
-              <button onClick={() => select(s.sessionId)} title={s.cwd}>
-                <span className={`dot ${s.state === "exited" ? "ended" : s.pendingUi > 0 ? "asking" : s.busy ? "busy" : ""}`} />
-                <span className="title">{s.title || "새 대화"}</span>
-                <span className="folder">{folderName(s.cwd)}</span>
-              </button>
-              {!viewer && (
-                <button className="ghost close" title="대화 닫기 (파일은 남습니다)" aria-label="대화 닫기" onClick={() => void close(s)}>
-                  <X />
+              <div className="tiles">
+                <button onClick={showTerminals}>
+                  <SquareTerminal />
+                  터미널
                 </button>
-              )}
+                <button onClick={() => setFiles(current?.cwd ?? "")}>
+                  <Folder />
+                  파일
+                </button>
+                <button title="모든 컴퓨터의 열린 대화와, 이 앱에서 한 일" onClick={() => setActivity(true)}>
+                  <ActivityIcon />
+                  활동
+                </button>
+              </div>
+            </>
+          )}
+          <nav aria-label={mates ? "Mate" : "대화 목록"}>
+            {mates && <Nav mate={mate} away={mateAway} page={selected} onPage={select} />}
+            {!!list?.length && <h2>열린 대화</h2>}
+            {list?.map((s) => (
+              <div key={s.sessionId} className={`entry${s.sessionId === selected ? " selected" : ""}`}>
+                <button onClick={() => select(s.sessionId)} title={s.cwd}>
+                  <span className={`dot ${s.state === "exited" ? "ended" : s.pendingUi > 0 ? "asking" : s.busy ? "busy" : ""}`} />
+                  <span className="title">{s.title || "새 대화"}</span>
+                  <span className="folder">{folderName(s.cwd)}</span>
+                </button>
+                {!viewer && (
+                  <button className="ghost close" title="대화 닫기 (파일은 남습니다)" aria-label="대화 닫기" onClick={() => void close(s)}>
+                    <X />
+                  </button>
+                )}
+              </div>
+            ))}
+            {!list && !away && <p className="hint">{host === "local" ? "불러오는 중…" : "연결하는 중… 처음에는 필요한 프로그램을 보내느라 조금 걸립니다."}</p>}
+            {list?.length === 0 && !viewer && !mates && <p className="hint">{space ? "Agent는 파일을 바꾸거나 명령을 실행하기 전에 묻고, 알게 된 것을 기억합니다. " : ""}폴더를 열면 대화가 시작됩니다.</p>}
+            {!mates && (
+              <History
+                list={past}
+                disabled={!!opening}
+                onOpen={(s) => void open(s.cwd, s.path)}
+                onManage={viewer ? undefined : setManaged}
+                actions={
+                  !viewer &&
+                  list && (
+                    <>
+                      <button
+                        className="ghost"
+                        title="옮겨 온 대화 열기: 다른 컴퓨터에서 “다른 컴퓨터로 옮기기”로 만든 파일"
+                        aria-label="옮겨 온 대화 열기"
+                        disabled={!!opening}
+                        onClick={() => arrival.current!.click()}
+                      >
+                        <FileInput />
+                      </button>
+                      <button className="ghost" title="휴지통" aria-label="휴지통" onClick={() => setTrash(true)}>
+                        <Trash2 />
+                      </button>
+                    </>
+                  )
+                }
+              />
+            )}
+            <input ref={arrival} type="file" aria-label="옮겨 온 파일" hidden onChange={(e) => (setArriving(e.target.files?.[0]), (e.target.value = ""))} />
+          </nav>
+          <div className="links">
+            {(notices === "ask" || notices === "blocked") && (
+              <button onClick={() => void allowNotices()}>
+                <Bell /> 작업이 끝나면 알림 받기
+              </button>
+            )}
+            {!viewer && status && (
+              <button title="Pi 업데이트와 로그인" onClick={() => setPi("pi")}>
+                <Blocks /> Pi 관리
+              </button>
+            )}
+            {!viewer && space === "agent" && status && isReady(status) && (
+              <button title="예약, 지식, 스킬, 승인" onClick={() => setAgent(true)}>
+                <Bot /> Agent 관리
+              </button>
+            )}
+            <button title="자동 실행, 알림, 화면 모양, 다른 기기에서 접속" onClick={() => setSettings("general")}>
+              <SettingsIcon /> 설정
+            </button>
+          </div>
+          {tested && (
+            <p className="hint" role="status">
+              {tested}
+            </p>
+          )}
+          {(updating || newest) && (
+            <p className="hint" role="status">
+              {!updating
+                ? "지금 앱이 가장 새 버전입니다."
+                : !checking
+                  ? "새 버전으로 바꾸는 중…"
+                  : version?.fetching
+                    ? `새 버전(${version.fetching})을 받는 중… 다 받으면 바로 바뀝니다.`
+                    : "새 버전을 확인하는 중…"}
+            </p>
+          )}
+          <footer>
+            {viewer ? (
+              <span>{[status && `Pi ${status.pi?.version ?? "없음"}`, version && `앱 ${version.version}`].filter(Boolean).join(" · ")}</span>
+            ) : (
+              <span className="versions">
+                {status && (
+                  <button title={["Pi의 새 버전 확인", status.pi?.cliPath].filter(Boolean).join("\n")} onClick={() => setPi("pi")}>
+                    Pi {status.pi?.version ?? "없음"}
+                  </button>
+                )}
+                {version && (
+                  <button title="앱의 새 버전을 확인하고, 있으면 바로 바꾸기" disabled={updating} onClick={() => void update(true)}>
+                    앱 {version.version}
+                  </button>
+                )}
+              </span>
+            )}
+          </footer>
+        </aside>
+        <Edge />
+        <main>
+          {away && (
+            <div className="banner error" role="alert">
+              <span className="said">{away}</span>
+              <span className="actions">
+                {!viewer && here?.ssh && isKeyProblem(away) && <button onClick={() => onGo({ host: "local", command: keyCommand(here.ssh!) })}>이 기기의 키 등록</button>}
+                {!viewer && (
+                  <button onClick={() => void reconnect()} disabled={reaching}>
+                    {reaching ? "연결하는 중…" : "다시 연결"}
+                  </button>
+                )}
+              </span>
             </div>
-          ))}
-          {!list && !away && <p className="hint">{host === "local" ? "불러오는 중…" : "연결하는 중… 처음에는 필요한 프로그램을 보내느라 조금 걸립니다."}</p>}
-          {list?.length === 0 && !viewer && !mates && <p className="hint">{space ? "Agent는 파일을 바꾸거나 명령을 실행하기 전에 묻고, 알게 된 것을 기억합니다. " : ""}폴더를 열면 대화가 시작됩니다.</p>}
-          {!mates && (
-            <History
-              list={past}
-              disabled={!!opening}
-              onOpen={(s) => void open(s.cwd, s.path)}
-              onManage={viewer ? undefined : setManaged}
-              actions={
-                !viewer &&
-                list && (
-                  <>
-                    <button
-                      className="ghost"
-                      title="옮겨 온 대화 열기: 다른 컴퓨터에서 “다른 컴퓨터로 옮기기”로 만든 파일"
-                      aria-label="옮겨 온 대화 열기"
-                      disabled={!!opening}
-                      onClick={() => arrival.current!.click()}
-                    >
-                      <FileInput />
-                    </button>
-                    <button className="ghost" title="휴지통" aria-label="휴지통" onClick={() => setTrash(true)}>
-                      <Trash2 />
-                    </button>
-                  </>
-                )
-              }
+          )}
+          {problem && (
+            <div className="banner error" role="alert">
+              <span>{problem}</span>
+              <button className="ghost" aria-label="지우기" onClick={() => setProblem("")}>
+                <X />
+              </button>
+            </div>
+          )}
+          {version?.ready && !viewer && (
+            <div className="banner">
+              <span>새 버전({version.ready})을 받았습니다. 대화는 끊기지 않습니다.{!bridge.isDesktop && " 누르지 않아도, 5분 넘게 화면을 보지 않고 하던 작업이 없으면 스스로 바뀝니다."}</span>
+              <button onClick={() => void update()} disabled={updating}>
+                {updating ? "업데이트 중…" : "업데이트"}
+              </button>
+            </div>
+          )}
+          {version?.newer && !viewer && (
+            <div className="banner">
+              <span>새 버전({version.newer})이 나왔습니다. 받아서 응용 프로그램 폴더의 것과 바꾸세요. 대화는 그대로 남습니다.</span>
+              <button onClick={() => bridge.openUrl(version.page!)}>내려받기</button>
+            </div>
+          )}
+          {outdated && (
+            <div className="banner">
+              <span>앱이 새 버전이 되었습니다. 켜 둔 대화를 다시 시작해야 새 기능이 모두 됩니다. 대화 내용은 남고, 하던 작업은 멈춥니다.</span>
+              <button onClick={() => void restartHost()} disabled={!!opening}>
+                다시 시작
+              </button>
+            </div>
+          )}
+          {selected && !viewer && piProblem && (
+            <div className="banner error" role="alert">
+              <span>{piProblem}</span>
+              <button onClick={() => setPi("pi")}>Pi 설치</button>
+            </div>
+          )}
+          {!selected && !viewer && status && list && (piProblem || !mates && (list.length === 0 && history.length === 0)) && (
+            <Start host={host} status={status} signedIn={signedIn} onInstall={() => install("install")} onRecheck={checkHost} onLogin={() => setPi("login")} />
+          )}
+          {mates ? (
+            selected || !piProblem ? (
+              <MatePage mate={mate} page={selected} onBack={() => select("")} />
+            ) : null
+          ) : selected ? (
+            <Chat
+              key={selected}
+              host={host}
+              session={selected}
+              summary={current}
+              signedIn={signedIn}
+              onOpen={open}
+              onRestart={restart}
+              onLogin={() => setPi("login")}
+              onSettings={() => setPi("settings")}
+              onPalette={(query = "") => setPalette(query)}
+              offer={offer}
+              onTerminal={(kind, cwd) => void openTerminal(kind, cwd)}
+              terminals={panel}
+              onTerminals={panel ? hideTerminals : showTerminals}
+              onChanged={() => void refresh()}
+              onMove={setLeaving}
+              onElsewhere={(file) => void pick((folder) => open(folder, undefined, file))}
+              onToTerminal={space ? undefined : () => current?.sessionFile && void toTerminal(current)}
+              onFiles={setFiles}
+              onBack={() => select("")}
+            />
+          ) : (
+            <div className="empty welcome">
+              <img src={mark} alt="" />
+              <h2>무엇을 만들어 볼까요?</h2>
+              <p>왼쪽에서 대화를 고르거나 폴더를 여세요.</p>
+            </div>
+          )}
+          {panel && (
+            <TerminalPanel
+              host={host}
+              list={terminals}
+              selected={terminal}
+              first={first.current}
+              onSelect={setTerminal}
+              onNew={() => void openTerminal("shell", current?.cwd ?? terminals.at(-1)?.cwd ?? "~")}
+              onCloseTerminal={(id) => void closeTerminal(id)}
+              onEnd={terminalEnded}
+              onHide={hideTerminals}
             />
           )}
-          <input ref={arrival} type="file" aria-label="옮겨 온 파일" hidden onChange={(e) => (setArriving(e.target.files?.[0]), (e.target.value = ""))} />
-        </nav>
-        <div className="links">
-          {(notices === "ask" || notices === "blocked") && (
-            <button onClick={() => void allowNotices()}>
-              <Bell /> 작업이 끝나면 알림 받기
-            </button>
-          )}
-          {!viewer && status && (
-            <button title="Pi 업데이트와 로그인" onClick={() => setPi("pi")}>
-              <Blocks /> Pi 관리
-            </button>
-          )}
-          {!viewer && space === "agent" && status && isReady(status) && (
-            <button title="예약, 지식, 스킬, 승인" onClick={() => setAgent(true)}>
-              <Bot /> Agent 관리
-            </button>
-          )}
-        </div>
-        {tested && (
-          <p className="hint" role="status">
-            {tested}
-          </p>
-        )}
-        {(updating || newest) && (
-          <p className="hint" role="status">
-            {!updating
-              ? "지금 앱이 가장 새 버전입니다."
-              : !checking
-                ? "새 버전으로 바꾸는 중…"
-                : version?.fetching
-                  ? `새 버전(${version.fetching})을 받는 중… 다 받으면 바로 바뀝니다.`
-                  : "새 버전을 확인하는 중…"}
-          </p>
-        )}
-        <footer>
-          {viewer ? (
-            <span>{[status && `Pi ${status.pi?.version ?? "없음"}`, version && `앱 ${version.version}`].filter(Boolean).join(" · ")}</span>
-          ) : (
-            <span className="versions">
-              {status && (
-                <button title={["Pi의 새 버전 확인", status.pi?.cliPath].filter(Boolean).join("\n")} onClick={() => setPi("pi")}>
-                  Pi {status.pi?.version ?? "없음"}
-                </button>
-              )}
-              {version && (
-                <button title="앱의 새 버전을 확인하고, 있으면 바로 바꾸기" disabled={updating} onClick={() => void update(true)}>
-                  앱 {version.version}
-                </button>
-              )}
-            </span>
-          )}
-          <Menu up label="앱 설정" icon={<SettingsIcon />} items={more} />
-        </footer>
-      </aside>
-      <Edge />
-      <main>
-        {away && (
-          <div className="banner error" role="alert">
-            <span className="said">{away}</span>
-            <span className="actions">
-              {!viewer && here?.ssh && isKeyProblem(away) && <button onClick={() => onGo({ host: "local", command: keyCommand(here.ssh!) })}>이 기기의 키 등록</button>}
-              {!viewer && (
-                <button onClick={() => void reconnect()} disabled={reaching}>
-                  {reaching ? "연결하는 중…" : "다시 연결"}
-                </button>
-              )}
-            </span>
-          </div>
-        )}
-        {problem && (
-          <div className="banner error" role="alert">
-            <span>{problem}</span>
-            <button className="ghost" aria-label="지우기" onClick={() => setProblem("")}>
-              <X />
-            </button>
-          </div>
-        )}
-        {version?.ready && !viewer && (
-          <div className="banner">
-            <span>새 버전({version.ready})을 받았습니다. 대화는 끊기지 않습니다.{!bridge.isDesktop && " 누르지 않아도, 5분 넘게 화면을 보지 않고 하던 작업이 없으면 스스로 바뀝니다."}</span>
-            <button onClick={() => void update()} disabled={updating}>
-              {updating ? "업데이트 중…" : "업데이트"}
-            </button>
-          </div>
-        )}
-        {version?.newer && !viewer && (
-          <div className="banner">
-            <span>새 버전({version.newer})이 나왔습니다. 받아서 응용 프로그램 폴더의 것과 바꾸세요. 대화는 그대로 남습니다.</span>
-            <button onClick={() => bridge.openUrl(version.page!)}>내려받기</button>
-          </div>
-        )}
-        {outdated && (
-          <div className="banner">
-            <span>앱이 새 버전이 되었습니다. 켜 둔 대화를 다시 시작해야 새 기능이 모두 됩니다. 대화 내용은 남고, 하던 작업은 멈춥니다.</span>
-            <button onClick={() => void restartHost()} disabled={!!opening}>
-              다시 시작
-            </button>
-          </div>
-        )}
-        {selected && !viewer && piProblem && (
-          <div className="banner error" role="alert">
-            <span>{piProblem}</span>
-            <button onClick={() => setPi("pi")}>Pi 설치</button>
-          </div>
-        )}
-        {!selected && !viewer && status && list && (piProblem || !mates && (list.length === 0 && history.length === 0)) && (
-          <Start host={host} status={status} signedIn={signedIn} onInstall={() => install("install")} onRecheck={checkHost} onLogin={() => setPi("login")} />
-        )}
-        {mates ? (
-          selected || !piProblem ? (
-            <MatePage mate={mate} page={selected} onBack={() => select("")} />
-          ) : null
-        ) : selected ? (
-          <Chat
-            key={selected}
+        </main>
+        {picking && <FolderPicker host={host} onPick={picking} onCancel={() => setPicking(undefined)} />}
+        {managing && <Hosts hosts={props.hosts} onChanged={props.onHostsChanged} onGo={onGo} onClose={() => setManaging(false)} />}
+        {pi && status && (
+          <PiPanel
             host={host}
-            session={selected}
-            summary={current}
-            signedIn={signedIn}
-            onOpen={open}
-            onRestart={restart}
-            onLogin={() => setPi("login")}
-            onSettings={() => setPi("settings")}
-            onPalette={(query = "") => setPalette(query)}
-            offer={offer}
-            onTerminal={(kind, cwd) => void openTerminal(kind, cwd)}
-            terminals={panel}
-            onTerminals={panel ? hideTerminals : showTerminals}
-            onChanged={() => void refresh()}
-            onMove={setLeaving}
-            onElsewhere={(file) => void pick((folder) => open(folder, undefined, file))}
-            onToTerminal={space ? undefined : () => current?.sessionFile && void toTerminal(current)}
-            onFiles={setFiles}
-            onBack={() => select("")}
-          />
-        ) : (
-          <div className="empty welcome">
-            <img src={mark} alt="" />
-            <h2>무엇을 만들어 볼까요?</h2>
-            <p>왼쪽에서 대화를 고르거나 폴더를 여세요.</p>
-          </div>
-        )}
-        {panel && (
-          <TerminalPanel
-            host={host}
-            list={terminals}
-            selected={terminal}
-            first={first.current}
-            onSelect={setTerminal}
-            onNew={() => void openTerminal("shell", current?.cwd ?? terminals.at(-1)?.cwd ?? "~")}
-            onCloseTerminal={(id) => void closeTerminal(id)}
-            onEnd={terminalEnded}
-            onHide={hideTerminals}
+            tab={pi}
+            status={status}
+            onTab={setPi}
+            hosts={props.hosts}
+            onInstall={install}
+            onPackage={(args, cwd) => {
+              setPi(undefined);
+              void openTerminal("package", cwd || "~", "", args);
+            }}
+            onPiScreen={() => {
+              setPi(undefined);
+              void openTerminal("pi", current?.cwd ?? "~", "/login\r");
+            }}
+            folders={[...new Set([current, ...(list ?? []), ...history].flatMap((s) => s?.cwd ?? []))].slice(0, 20)}
+            onModelsChanged={() => setSignedIn((n) => n + 1)}
+            onClose={() => setPi(undefined)}
           />
         )}
-      </main>
-      {picking && <FolderPicker host={host} onPick={picking} onCancel={() => setPicking(undefined)} />}
-      {managing && <Hosts hosts={props.hosts} onChanged={props.onHostsChanged} onGo={onGo} onClose={() => setManaging(false)} />}
-      {pi && status && (
-        <PiPanel
-          host={host}
-          tab={pi}
-          status={status}
-          onTab={setPi}
-          hosts={props.hosts}
-          onInstall={install}
-          onPackage={(args, cwd) => {
-            setPi(undefined);
-            void openTerminal("package", cwd || "~", "", args);
-          }}
-          onPiScreen={() => {
-            setPi(undefined);
-            void openTerminal("pi", current?.cwd ?? "~", "/login\r");
-          }}
-          folders={[...new Set([current, ...(list ?? []), ...history].flatMap((s) => s?.cwd ?? []))].slice(0, 20)}
-          onModelsChanged={() => setSignedIn((n) => n + 1)}
-          onClose={() => setPi(undefined)}
-        />
-      )}
-      {reporting && (
-        <ReportBox
-          host={host}
-          about={[
-            ["앱", `${version?.version ?? "?"} (${bridge.isDesktop ? "창" : "브라우저"})`],
-            ["Pi", status?.pi?.version ?? "없음"],
-            ["Node", status?.node.version ?? "없음"],
-            ["컴퓨터", `${status?.platform ?? "?"}${here?.ssh ? ", SSH로" : ""}`],
-            ["보던 곳", `${space === "agent" ? "Agent" : mates ? "Mate" : "Pi"}${selected ? ", 대화" : ""}`],
-          ]}
-          onClose={() => setReporting(false)}
-        />
-      )}
-      {leaving && <MoveOut host={host} path={leaving} onClose={() => setLeaving("")} />}
-      {arriving && (
-        <MoveIn
-          host={host}
-          space={space}
-          file={arriving}
-          onOpen={(cwd, sessionFile) => {
-            setArriving(undefined);
-            void open(cwd, sessionFile);
-          }}
-          onClose={() => setArriving(undefined)}
-        />
-      )}
-      {files !== undefined && (
-        <Files
-          host={host}
-          at={files}
-          onOpen={(cwd) => {
-            setFiles(undefined);
-            void open(cwd);
-          }}
-          onTerminal={(cwd) => {
-            setFiles(undefined);
-            void openTerminal("shell", cwd);
-          }}
-          onClose={() => setFiles(undefined)}
-        />
-      )}
-      {activity && (
-        <Activity
-          hosts={props.hosts}
-          onOpen={(there, s) => {
-            setActivity(false);
-            const its = s.space ?? "";
-            if (there === host && its === space) return select(s.sessionId);
-            sessionStorage.setItem(`${SELECTED}.${there}${its}`, s.sessionId);
-            onGo({ host: there, space: its });
-          }}
-          onClose={() => setActivity(false)}
-        />
-      )}
-      {looking && <Look onSpaces={() => setHidden(hiddenSpaces())} onClose={() => setLooking(false)} />}
-      {palette !== undefined && <Palette commands={commands()} query={palette} onClose={() => setPalette(undefined)} />}
-      {trash && <Trash host={host} onChanged={() => void readHistory()} onClose={() => setTrash(false)} />}
-      {managed && (
-        <Stored
-          host={host}
-          session={managed}
-          onOpen={() => {
-            setManaged(undefined);
-            void open(managed.cwd, managed.path);
-          }}
-          onMove={() => {
-            setManaged(undefined);
-            setLeaving(managed.path);
-          }}
-          onDone={() => {
-            setManaged(undefined);
-            void readHistory();
-          }}
-          onClose={() => setManaged(undefined)}
-        />
-      )}
-      {agent && <AgentPanel host={host} onClose={() => setAgent(false)} />}
-      {sharing && <Access onClose={() => setSharing(false)} />}
-      {closing && (
-        <Modal label="작업 중인 대화를 닫을까요?" onClose={() => setClosing(undefined)}>
-          <h2>작업 중인 대화를 닫을까요?</h2>
-          <p>
-            <b>{closing.title || "새 대화"}</b>에서 하던 작업이 멈춥니다. 지금까지의 대화는 지난 대화에 남습니다.
-          </p>
-          <div className="actions">
-            <button onClick={() => setClosing(undefined)}>계속 두기</button>
-            <button className="primary" onClick={() => void close(closing, true)}>
-              멈추고 닫기
-            </button>
-          </div>
-        </Modal>
-      )}
-      {question && (
-        <Modal label="이 폴더를 믿을까요?" onClose={() => question.answer(undefined)}>
-          <h2>이 폴더를 믿을까요?</h2>
-          <p>
-            <b>{folderName(question.cwd)}</b> 폴더에 Pi 설정이나 확장이 들어 있습니다. 확장은 이 기기에서 프로그램을 실행할 수 있으니, 직접 만들었거나 아는 곳에서 받은
-            폴더만 믿으세요.
-          </p>
-          <div className="actions">
-            <button onClick={() => question.answer("no")}>불러오지 않고 열기</button>
-            <button onClick={() => question.answer("once")}>이번만 믿기</button>
-            <button className="primary" onClick={() => question.answer("always")}>
-              믿고 열기
-            </button>
-          </div>
-        </Modal>
-      )}
-    </div>
+        {reporting && (
+          <ReportBox
+            host={host}
+            about={[
+              ["앱", `${version?.version ?? "?"} (${bridge.isDesktop ? "창" : "브라우저"})`],
+              ["Pi", status?.pi?.version ?? "없음"],
+              ["Node", status?.node.version ?? "없음"],
+              ["컴퓨터", `${status?.platform ?? "?"}${here?.ssh ? ", SSH로" : ""}`],
+              ["보던 곳", `${space === "agent" ? "Agent" : mates ? "Mate" : "Pi"}${selected ? ", 대화" : ""}`],
+            ]}
+            onClose={() => setReporting(false)}
+          />
+        )}
+        {leaving && <MoveOut host={host} path={leaving} onClose={() => setLeaving("")} />}
+        {arriving && (
+          <MoveIn
+            host={host}
+            space={space}
+            file={arriving}
+            onOpen={(cwd, sessionFile) => {
+              setArriving(undefined);
+              void open(cwd, sessionFile);
+            }}
+            onClose={() => setArriving(undefined)}
+          />
+        )}
+        {files !== undefined && (
+          <Files
+            host={host}
+            at={files}
+            onOpen={(cwd) => {
+              setFiles(undefined);
+              void open(cwd);
+            }}
+            onTerminal={(cwd) => {
+              setFiles(undefined);
+              void openTerminal("shell", cwd);
+            }}
+            onClose={() => setFiles(undefined)}
+          />
+        )}
+        {activity && (
+          <Activity
+            hosts={props.hosts}
+            onOpen={(there, s) => {
+              setActivity(false);
+              const its = s.space ?? "";
+              if (there === host && its === space) return select(s.sessionId);
+              sessionStorage.setItem(`${SELECTED}.${there}${its}`, s.sessionId);
+              onGo({ host: there, space: its });
+            }}
+            onClose={() => setActivity(false)}
+          />
+        )}
+        {palette !== undefined && <Palette commands={commands()} query={palette} onClose={() => setPalette(undefined)} />}
+        {trash && <Trash host={host} onChanged={() => void readHistory()} onClose={() => setTrash(false)} />}
+        {managed && (
+          <Stored
+            host={host}
+            session={managed}
+            onOpen={() => {
+              setManaged(undefined);
+              void open(managed.cwd, managed.path);
+            }}
+            onMove={() => {
+              setManaged(undefined);
+              setLeaving(managed.path);
+            }}
+            onDone={() => {
+              setManaged(undefined);
+              void readHistory();
+            }}
+            onClose={() => setManaged(undefined)}
+          />
+        )}
+        {agent && <AgentPanel host={host} onClose={() => setAgent(false)} />}
+        {settings && (
+          <AppSettings
+            page={settings}
+            onPage={setSettings}
+            notices={notices}
+            onNotices={setNotices}
+            onSpaces={() => setHidden(hiddenSpaces())}
+            onReport={() => {
+              setSettings(undefined);
+              setReporting(true);
+            }}
+            onClose={() => setSettings(undefined)}
+          />
+        )}
+        {closing && (
+          <Modal label="작업 중인 대화를 닫을까요?" onClose={() => setClosing(undefined)}>
+            <h2>작업 중인 대화를 닫을까요?</h2>
+            <p>
+              <b>{closing.title || "새 대화"}</b>에서 하던 작업이 멈춥니다. 지금까지의 대화는 지난 대화에 남습니다.
+            </p>
+            <div className="actions">
+              <button onClick={() => setClosing(undefined)}>계속 두기</button>
+              <button className="primary" onClick={() => void close(closing, true)}>
+                멈추고 닫기
+              </button>
+            </div>
+          </Modal>
+        )}
+        {question && (
+          <Modal label="이 폴더를 믿을까요?" onClose={() => question.answer(undefined)}>
+            <h2>이 폴더를 믿을까요?</h2>
+            <p>
+              <b>{folderName(question.cwd)}</b> 폴더에 Pi 설정이나 확장이 들어 있습니다. 확장은 이 기기에서 프로그램을 실행할 수 있으니, 직접 만들었거나 아는 곳에서 받은
+              폴더만 믿으세요.
+            </p>
+            <div className="actions">
+              <button onClick={() => question.answer("no")}>불러오지 않고 열기</button>
+              <button onClick={() => question.answer("once")}>이번만 믿기</button>
+              <button className="primary" onClick={() => question.answer("always")}>
+                믿고 열기
+              </button>
+            </div>
+          </Modal>
+        )}
+      </div>
+    </OpenSettings.Provider>
   );
 }

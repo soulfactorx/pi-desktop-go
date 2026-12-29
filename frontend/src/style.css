@@ -358,7 +358,6 @@ summary:has(> .turn)::-webkit-details-marker { display: none; }
 .menu { position: relative; }
 .menu > div { position: absolute; right: 0; top: calc(100% + 6px); z-index: 4; min-width: 200px; background: var(--float); border: 1px solid var(--line); border-radius: 12px; padding: 5px; box-shadow: var(--high); display: flex; flex-direction: column; animation: rise 0.12s ease-out; }
 .menu > div { max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px); overflow-y: auto; }
-.menu.up > div { top: auto; bottom: calc(100% + 6px); }
 .menu > button[aria-expanded="true"] { background: var(--selected); color: var(--text); }
 .menu > div button { flex: none; display: flex; align-items: center; gap: 10px; background: none; border: 0; border-radius: 7px; text-align: left; padding: 5px 24px 5px 10px; font-size: 13.5px; font-weight: 400; }
 .menu > div button:hover:enabled { background: var(--hover); }
@@ -538,7 +537,7 @@ button.link, button.link:hover:enabled { background: none; border: 0; padding: 0
   .tiles button { min-height: 56px; }
   .links button { min-height: 44px; }
   .links, .sidebar nav { margin-inline: -14px; padding-inline: 14px; }
-  .sidebar h2 button.ghost, .sidebar footer .menu > button.ghost { width: 44px; height: 44px; }
+  .sidebar h2 button.ghost { width: 44px; height: 44px; }
   .sidebar footer { margin-top: -4px; }
   .versions button { min-height: 44px; }
   .entry > button:first-child { padding: 10px 6px; }

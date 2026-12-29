@@ -112,8 +112,7 @@ try {
       shell("[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string](Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run).'io.github.soulfactorx.pi-desktop-go'))").trim(),
       "base64",
     ).toString();
-  await p.getByRole("radio", { name: "Agent" }).click();
-  await p.getByRole("button", { name: "Agent 관리" }).click();
+  await p.getByRole("button", { name: "설정", exact: true }).click();
   // The runner's temporary folder has a short name (RUNNER~1), and the app writes the long one.
   const long = realpathSync.native(program);
   const starts = p.getByRole("checkbox", { name: "기기를 켜면 앱도 켜기" });
@@ -124,6 +123,13 @@ try {
   });
   await starts.click();
   await until("and no more", () => kept() === "");
+  // Its notices: one to try them, and none once they are turned off.
+  await p.getByRole("tab", { name: "알림" }).click();
+  await p.getByRole("button", { name: "알림 시험" }).click();
+  await p.getByText("시험 알림을 보냈습니다").waitFor();
+  screen("settings.png");
+  await p.getByRole("checkbox", { name: /알림 받기/ }).click();
+  await until("notices are off", () => readFileSync(join(home, "data", "notices.json"), "utf8") === '{"off":true}');
   console.log("all ok");
 } catch (e) {
   screen("failed.png");
