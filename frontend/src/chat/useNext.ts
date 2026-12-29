@@ -1,13 +1,31 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as bridge from "../bridge";
 import { talkOf } from "./next";
 import type { ChatItem } from "./chat-state";
 
 const KEY = "pi-desktop.next";
+const CHANGED = "pi-desktop.next-changed";
+
+const suggests = () => !!localStorage.getItem(KEY);
+export function setSuggests(on: boolean): void {
+  if (on) localStorage.setItem(KEY, "1");
+  else localStorage.removeItem(KEY);
+  dispatchEvent(new Event(CHANGED));
+}
+/** Whether they are wanted, on this device and in every conversation. The other windows hear of it by "storage". */
+export const useSuggests = () => useSyncExternalStore(hear, suggests);
+function hear(changed: () => void): () => void {
+  addEventListener(CHANGED, changed);
+  addEventListener("storage", changed);
+  return () => {
+    removeEventListener(CHANGED, changed);
+    removeEventListener("storage", changed);
+  };
+}
 
 /** Guesses the user's next words when a run ends, for who turned that on: it asks the model once more. */
 export function useNext(props: { host: string; items: readonly ChatItem[]; running: boolean; quiet: boolean; model?: string }) {
-  const [on, setOn] = useState(() => !!localStorage.getItem(KEY));
+  const on = useSuggests();
   const [guess, setGuess] = useState("");
   const now = useRef(props);
   now.current = props;
@@ -29,10 +47,5 @@ export function useNext(props: { host: string; items: readonly ChatItem[]; runni
     );
     return () => void (stale = true);
   }, [running, on]);
-  const toggle = useCallback(() => {
-    if (on) localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, "1");
-    setOn(!on);
-  }, [on]);
-  return { on, toggle, guess, drop: () => setGuess("") };
+  return { guess, drop: () => setGuess("") };
 }

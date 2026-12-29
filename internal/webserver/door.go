@@ -326,7 +326,7 @@ func newPassword() string {
 // mayFromAfar keeps who comes in, and how, a matter of this machine: a
 // device that is lost could otherwise shut its owner out.
 func mayFromAfar(method string, _ []json.RawMessage) error {
-	if slices.Contains([]string{"Access", "SetAccess", "NewPassword", "RemoveViewer", "SetAutoStart"}, method) {
+	if slices.Contains([]string{"Access", "SetAccess", "NewPassword", "RemoveViewer", "SetAutoStart", "SetNoticesOn"}, method) {
 		return errors.New("앱이 켜진 기기에서만 바꿀 수 있습니다")
 	}
 	return nil
