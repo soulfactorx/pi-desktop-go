@@ -272,7 +272,14 @@ summary:has(> .turn)::-webkit-details-marker { display: none; }
 .info .lucide { width: 13px; height: 13px; vertical-align: -2px; }
 .info select { color: inherit; background-color: transparent; border-color: transparent; padding: 3px 24px 3px 8px; font-weight: 500; background-position: right 7px center; background-size: 13px; }
 .info select:hover:enabled { background-color: var(--hover); color: var(--text); }
-.info .usage { margin-left: auto; padding-right: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.info button.usage { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
+.info .cost { padding: 0 4px; font-variant-numeric: tabular-nums; }
+.usage progress { appearance: none; width: 44px; height: 5px; margin: 0 6px; border: 0; border-radius: 3px; overflow: hidden; background: var(--selected); vertical-align: 2px; }
+.usage progress::-webkit-progress-bar { background: var(--selected); }
+.usage progress::-webkit-progress-value { background: var(--accent); }
+.usage progress::-moz-progress-bar { background: var(--accent); }
+.usage progress.full::-webkit-progress-value { background: var(--busy); }
+.usage progress.full::-moz-progress-bar { background: var(--busy); }
 
 .markdown { overflow-wrap: anywhere; }
 .markdown > :first-child { margin-top: 0; }
@@ -307,6 +314,19 @@ summary:has(> .turn)::-webkit-details-marker { display: none; }
 .picker, .box.tall { height: min(560px, 86vh); height: min(560px, 86dvh); }
 .box { max-height: 86vh; outline: none; }
 .box.wide-box { width: min(760px, 92vw); }
+.box.context { width: min(520px, 92vw); --system: var(--soft); --user: #257de0; --assistant: #f47230; --thinking: #00b894; --toolCall: #f2a600; --toolResult: #ee7fac; --bash: #008a17; --summary: #6a4ce2; }
+:root[data-scheme="dark"] .box.context { --user: #338ced; --assistant: #e76624; --thinking: #00a888; --toolCall: #d28e05; --toolResult: #e24d8b; --bash: #0aac23; --summary: #9887ef; }
+.context .big { font-size: 22px; margin-right: 6px; }
+.context td + td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.context .check small { display: block; color: var(--soft); }
+.context .page .link { margin-top: 6px; }
+.context .pair { margin-top: 6px; }
+.box.context .pair input { margin: 0; }
+.parts { position: relative; display: flex; height: 14px; border-radius: 4px; background: var(--selected); }
+.parts > span { box-shadow: inset -2px 0 var(--bg); }
+.parts > span:first-child { border-radius: 4px 0 0 4px; }
+.parts > i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); }
+.swatch { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 3px; background: var(--selected); }
 .box h2, .picker h2 { font-size: 16px; font-weight: 650; margin: 0; }
 .box p { margin: 0; }
 .box form { display: contents; }
@@ -543,7 +563,7 @@ button.link, button.link:hover:enabled { background: none; border: 0; padding: 0
   .card .line { flex-wrap: wrap; }
   .card .line > .ghost, .card .send { width: 40px; height: 40px; }
   /* The rest is in what the menu tells of the conversation. */
-  .info .usage > span { display: none; }
+  .info .usage > :is(span, progress), .info .cost { display: none; }
   .app.with-terminal { grid-template-rows: minmax(0, 1fr); }
   .app.with-terminal .sidebar, .app.with-terminal main > :not(.terminals) { display: none; }
   main .terminals { height: 100%; border: 0; }

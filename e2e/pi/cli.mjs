@@ -162,7 +162,11 @@ createInterface({ input: process.stdin })
       save();
       answer({ cancelled: false });
     }
-    else if (c.type === "get_messages") answer({ messages });
+    else if (c.type === "compact") {
+      out({ type: "compaction_start", reason: "manual" });
+      out({ type: "compaction_end", reason: "manual", result: { tokensBefore: 1000, estimatedTokensAfter: 200, summary: `요약했습니다: ${c.customInstructions}` } });
+      answer({});
+    } else if (c.type === "get_messages") answer({ messages });
     else if (c.type === "abort") {
       stop = true;
       answer();
