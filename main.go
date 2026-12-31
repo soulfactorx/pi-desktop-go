@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -169,9 +170,9 @@ type Desktop struct {
 	// notices shows the system's notices, once it can.
 	notices atomic.Pointer[notifications.NotificationService]
 
-	// unseen shows in the tray whether something was told of since a window
-	// was last looked at; nil without a tray.
-	unseen func(bool)
+	// unseen shows in the tray that something was told of, until a window is
+	// looked at; nil without a tray.
+	unseen func()
 }
 
 // NewWindow opens another window. Each shows what it likes; the
@@ -193,9 +194,6 @@ func (d *Desktop) open(hidden bool) {
 			w.Hide()
 		}
 	})
-	if d.unseen != nil {
-		w.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) { d.unseen(false) })
-	}
 }
 
 // PickFolder asks for a folder of this machine; "" is none.
@@ -240,18 +238,12 @@ func (d *Desktop) notify(a *app.App) {
 		n.OnNotificationResponse(func(notifications.NotificationResult) { d.show() })
 		d.notices.Store(n)
 	}
-	looking := func() bool {
-		return slices.ContainsFunc(d.app.Window.GetAll(), func(w application.Window) bool { return w.IsFocused() })
-	}
-	app.Watch(context.Background(), a, looking, func(v app.Notice) {
+	app.Watch(context.Background(), a, d.looking, func(v app.Notice) {
 		if !a.NoticesOn() {
 			return
 		}
 		if d.unseen != nil {
-			d.unseen(true)
-			if looking() { // since just now, and the focus came before the badge
-				d.unseen(false)
-			}
+			d.unseen()
 		}
 		if n == nil {
 			return
@@ -260,6 +252,14 @@ func (d *Desktop) notify(a *app.App) {
 		if err := n.SendNotification(notifications.NotificationOptions{ID: cmp.Or(v.Session, "task "+v.Title), Title: v.Title, Body: v.Text}); err != nil {
 			log.Print("notifications: ", err)
 		}
+	})
+}
+
+// looking tells whether the user has a window before them. Windows can leave
+// the focus with one that was minimized.
+func (d *Desktop) looking() bool {
+	return slices.ContainsFunc(d.app.Window.GetAll(), func(w application.Window) bool {
+		return w.IsFocused() && !w.IsMinimised() && w.IsVisible()
 	})
 }
 
@@ -309,21 +309,20 @@ func (d *Desktop) addTray() {
 		log.Print("tray: ", err)
 		return
 	}
-	var mu sync.Mutex
-	shown := false
-	d.unseen = func(on bool) {
-		mu.Lock()
-		defer mu.Unlock()
-		if on == shown {
+	var shown atomic.Bool
+	d.unseen = func() {
+		if !shown.CompareAndSwap(false, true) {
 			return
 		}
-		shown = on
-		if on {
+		go func() {
 			tray.SetIcon(badged)
 			tray.SetTooltip("Pi Desktop: 확인하지 않은 알림이 있습니다")
-		} else {
+			for !d.looking() {
+				time.Sleep(500 * time.Millisecond)
+			}
 			tray.SetIcon(icon)
 			tray.SetTooltip("Pi Desktop")
-		}
+			shown.Store(false)
+		}()
 	}
 }

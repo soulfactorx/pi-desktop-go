@@ -97,7 +97,9 @@ try {
   screen("notice.png");
   const UNSEEN = "확인하지 않은 알림이 있습니다";
   await until("the tray tells of it", () => taskbar().includes(UNSEEN)).catch((e) => {
-    console.log(taskbar());
+    console.log(taskbar(), log.join(""));
+    console.log(shell(`Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);'
+      $h=[W.U]::GetForegroundWindow(); "in front: $h, minimized: $([W.U]::IsIconic($h)), ours: $((Get-Process -Id ${app.pid}).MainWindowHandle)"`));
     throw e;
   });
   console.log(
