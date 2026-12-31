@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as bridge from "./bridge";
-import type { HostEntry, PiStatus, SessionSummary, Space, StoredSession, Terminal } from "./bridge";
+import type { HostEntry, PiStatus, SessionSummary, Space, StoredSession, Terminal, Unseen } from "./bridge";
 import { Activity } from "./Activity";
 import { AgentPanel } from "./agent/AgentPanel";
 import { AppSettings, OpenSettings, settingsPages, type SettingsPage } from "./AppSettings";
@@ -48,6 +48,7 @@ import * as notify from "./notify";
 import { holdKeyboard } from "./touch";
 import { TerminalPanel } from "./TerminalPanel";
 import { folderName, message } from "./text";
+import { matePage, UnseenList } from "./Unseen";
 
 /** This machine. SSH and WSL hosts come later (docs/DESIGN.md). */
 const LOCAL: HostEntry = { id: "local", name: "이 기기" };
@@ -55,6 +56,8 @@ const LOCAL: HostEntry = { id: "local", name: "이 기기" };
 const SELECTED = "pi-desktop.session";
 const CHOSEN_HOST = "pi-desktop.host";
 const CHOSEN_SPACE = "pi-desktop.space";
+/** For how many seconds what a notice is about is looked at before the notice goes */
+const SEEN_AFTER = 6;
 /** The version this page came from */
 let loaded: string | undefined;
 
@@ -82,6 +85,8 @@ interface Place {
   space?: Space;
   /** Typed into a new shell there */
   command?: string;
+  /** Shows what the agent did by itself */
+  agent?: boolean;
 }
 
 export function App() {
@@ -99,11 +104,11 @@ export function App() {
     if (!now.some((h) => h.id === (sessionStorage.getItem(CHOSEN_HOST) ?? "local"))) go({ host: "local" });
   }, [go]);
   useEffect(() => void readHosts().catch(() => {}), [readHosts]);
-  return <Workspace key={`${place.host} ${place.space}`} host={place.host} space={place.space ?? ""} command={place.command} hosts={hosts} onGo={go} onHostsChanged={readHosts} />;
+  return <Workspace key={`${place.host} ${place.space}`} host={place.host} space={place.space ?? ""} command={place.command} agent={place.agent} hosts={hosts} onGo={go} onHostsChanged={readHosts} />;
 }
 
 /** One machine's conversations and terminals. */
-function Workspace(props: { host: string; space: Space; command?: string; hosts: HostEntry[]; onGo: (to: Place) => void; onHostsChanged: () => Promise<void> }) {
+function Workspace(props: { host: string; space: Space; command?: string; agent?: boolean; hosts: HostEntry[]; onGo: (to: Place) => void; onHostsChanged: () => Promise<void> }) {
   const { host, space, onGo } = props;
   const { viewer } = bridge.signIn;
   const here = props.hosts.find((h) => h.id === host);
@@ -118,7 +123,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   /** Why this machine can't be reached now */
   const [away, setAway] = useState("");
   const [managing, setManaging] = useState(false);
-  const [agent, setAgent] = useState(false);
+  const [agent, setAgent] = useState(!!props.agent);
   /** What is shown of the app's own settings */
   const [settings, setSettings] = useState<SettingsPage>();
   /** What to do with the folder that is being chosen */
@@ -157,8 +162,10 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     }
   };
 
+  const [unseen, setUnseen] = useState<Unseen[]>([]);
   const last = useRef<SessionSummary[]>();
   const refresh = useCallback(async () => {
+    if (!viewer) void bridge.unseen().then(setUnseen, () => {});
     try {
       const now = await bridge.sessions(host);
       if (document.hidden && notify.showsItself()) void notify.show(notify.whatIsNew(host, last.current, now));
@@ -168,7 +175,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     } catch (e) {
       setAway(message(e));
     }
-  }, [host]);
+  }, [host, viewer]);
 
   useEffect(() => {
     let stopped = false;
@@ -269,6 +276,42 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
   const mates = space === "mate" && !viewer;
   const { mate, away: mateAway } = useMate(host, mates, select);
 
+  const forget = useCallback((ids: string[]) => {
+    setUnseen((all) => all.filter((n) => !ids.includes(n.id)));
+    void bridge.seen(ids).catch(() => {});
+  }, []);
+  /** What a notice is about is before the user */
+  const isShown = (n: Unseen) =>
+    n.host === host && n.space === space && (n.session ? n.session === selected : space === "mate" ? selected === matePage(n.title) : agent);
+  const shown = JSON.stringify(unseen.filter(isShown).map((n) => n.id));
+  useEffect(() => {
+    const ids = JSON.parse(shown) as string[];
+    if (ids.length === 0) return;
+    // Not at once: who comes back sees first where it came from.
+    let left = SEEN_AFTER;
+    const timer = setInterval(() => {
+      left = document.hidden || !document.hasFocus() ? SEEN_AFTER : left - 1;
+      if (left <= 0) forget(ids);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [shown, forget]);
+  const openNotice = (n: Unseen) => {
+    forget([n.id]);
+    const byItself = n.space === "agent" && !n.session;
+    const to = n.session || (n.space === "mate" ? matePage(n.title) : "");
+    if (n.host === host && n.session && everything && !everything.some((s) => s.sessionId === n.session)) {
+      if (n.space !== space) return onGo({ host, space: n.space });
+      return setProblem("알림이 온 대화는 이미 닫혔습니다. 지난 대화에서 다시 열 수 있습니다");
+    }
+    if (n.host === host && n.space === space) {
+      if (to) select(to);
+      if (byItself) setAgent(true);
+      return;
+    }
+    if (to) sessionStorage.setItem(`${SELECTED}.${n.host}${n.space}`, to);
+    onGo({ host: n.host, space: n.space, agent: byItself });
+  };
+
   const [notices, setNotices] = useState<notify.State>("none");
   const [tested, setTested] = useState("");
   useEffect(() => void notify.setUp().then(setNotices), []);
@@ -355,6 +398,8 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
       setClosing(undefined);
       await bridge.closeSession(host, s.sessionId);
       if (selected === s.sessionId) select("");
+      const its = unseen.filter((n) => n.host === host && n.session === s.sessionId);
+      if (its.length) forget(its.map((n) => n.id));
       await refresh();
     });
 
@@ -487,6 +532,14 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
     return () => removeEventListener("keydown", onKey);
   }, [viewer, list, selected, select, mates]);
   const asking = (of: Space) => everything?.filter((s) => (s.space ?? "") === of && s.pendingUi > 0).length ?? 0;
+  const news = (of: Space) => unseen.filter((n) => n.host === host && n.space === of);
+  /** What a workspace's button counts: each conversation once */
+  const marks = (of: Space) => {
+    const told = news(of);
+    const more = of === space ? 0 : (everything?.filter((s) => (s.space ?? "") === of && s.pendingUi > 0 && !told.some((n) => n.session === s.sessionId)).length ?? 0);
+    const title = [told.length && `확인하지 않은 알림 ${told.length}개`, of !== space && asking(of) && `답을 기다리는 대화 ${asking(of)}개`].filter(Boolean).join(", ");
+    return { count: told.length + more, title };
+  };
   const commands = (): Command[] => [
     ...(list ?? []).map((s) => ({ group: "열린 대화", icon: <MessageCircle />, label: s.title || "새 대화", about: s.cwd, run: () => select(s.sessionId) })),
     ...offer.current.map((i) => ({ ...i, group: "이 대화" })),
@@ -509,7 +562,7 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
 
   return (
     <OpenSettings.Provider value={setSettings}>
-      <div className={`app${selected ? " open" : ""}${panel ? " with-terminal" : ""}`}>
+      <div className={`app${selected ? " open" : ""}${panel ? " with-terminal" : ""}${unseen.length ? " told" : ""}`}>
         <aside className="sidebar">
           <header>
             <img src={mark} alt="" />
@@ -536,14 +589,22 @@ function Workspace(props: { host: string; space: Space; command?: string; hosts:
             {spaces.map((s) => (
               <button key={s} role="radio" aria-checked={s === space} onClick={() => onGo({ host, space: s })}>
                 {SPACES[s]}
-                {s !== space && asking(s) > 0 && (
-                  <b className="count" title={`답을 기다리는 대화 ${asking(s)}개`}>
-                    {asking(s)}
+                {marks(s).count > 0 && (
+                  <b className="count" title={marks(s).title}>
+                    {marks(s).count}
                   </b>
                 )}
               </button>
             ))}
           </div>}
+          {unseen.length > 0 && (
+            <UnseenList
+              list={unseen}
+              hostName={(id) => (id === host ? undefined : props.hosts.find((h) => h.id === id)?.name)}
+              onOpen={openNotice}
+              onClear={() => forget(unseen.map((n) => n.id))}
+            />
+          )}
           {viewer ? (
             <p className="hint">보기 전용으로 들어왔습니다. 열린 대화를 볼 수 있습니다.</p>
           ) : (

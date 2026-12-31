@@ -18,13 +18,16 @@ type Notice struct {
 	Text    string
 	Host    string
 	Session string
+	Task    string // where there is no session: which of the tasks
+	Space   string // as a session's
 }
 
 const watchEvery = 2 * time.Second
 
 // Watch tells when Pi is done or asks something, here or on another machine
 // that is connected, until ctx ends. What happens while looking says the
-// user is there is not told of.
+// user is there is not told of. The rest is kept for the pages, too, until it
+// is looked into (Unseen).
 func Watch(ctx context.Context, a *App, looking func() bool, show func(Notice)) {
 	before := map[string]map[string]protocol.SessionSummary{}
 	tasks := map[string][]protocol.AgentTask{}
@@ -61,6 +64,11 @@ func Watch(ctx context.Context, a *App, looking func() bool, show func(Notice)) 
 			if len(notices) > 0 && !looking() {
 				for _, n := range notices {
 					n.Host = host
+					if a.NoticesOn() {
+						if err := addUnseen(n, time.Now()); err != nil {
+							log.Print("unseen: ", err)
+						}
+					}
 					show(n)
 				}
 			}
@@ -76,7 +84,7 @@ func compare(before map[string]protocol.SessionSummary, list []protocol.SessionS
 	for _, s := range list {
 		now[s.SessionID] = s
 		was, known := before[s.SessionID]
-		n := Notice{Session: s.SessionID, Title: s.Title}
+		n := Notice{Session: s.SessionID, Title: s.Title, Space: s.Space}
 		switch {
 		case !known:
 			continue
@@ -108,7 +116,11 @@ func newTasks(before, list []protocol.AgentTask) []Notice {
 		if t.Text != "" {
 			text = t.Text
 		}
-		notices = append(notices, Notice{Title: t.Title, Text: text})
+		space := "agent"
+		if t.Status == "mate" { // internal/hostd/mate.go
+			space = "mate"
+		}
+		notices = append(notices, Notice{Title: t.Title, Text: text, Task: t.ID, Space: space})
 	}
 	return notices
 }
@@ -128,11 +140,15 @@ func (a *App) Notifies() bool { return a.show.Load() != nil }
 func Push(ctx context.Context, a *App) {
 	Watch(ctx, a, func() bool { return Looking(a) }, func(n Notice) {
 		go func() {
-			if _, err := a.push.Send(ctx, push.Message(n)); err != nil {
+			if _, err := a.push.Send(ctx, message(n)); err != nil {
 				log.Print("push: ", err)
 			}
 		}()
 	})
+}
+
+func message(n Notice) push.Message {
+	return push.Message{Title: n.Title, Text: n.Text, Host: n.Host, Session: n.Session}
 }
 
 // Hidden is told by a page that is no longer seen: from now on, not only in
@@ -153,7 +169,7 @@ func (a *App) TestNotice() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), quick)
 	defer cancel()
-	sent, err := a.push.Send(ctx, push.Message(n))
+	sent, err := a.push.Send(ctx, message(n))
 	if sent > 0 {
 		return nil
 	}

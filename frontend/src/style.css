@@ -126,6 +126,14 @@ kbd { font: inherit; font-size: 11px; line-height: 1.5; color: var(--soft); bord
 .spaces button { flex: 1; padding: 3px 8px; border: 0; border-radius: 6px; background: none; color: var(--soft); }
 .spaces button:hover:enabled { background: none; color: var(--text); }
 .count { margin-left: 5px; padding: 0 5px; border-radius: 8px; background: var(--bad); color: var(--bg); font-size: 11px; }
+.unseen { border: 1px solid var(--line); border-radius: var(--round); background: var(--bg); }
+.sidebar .unseen h2 { margin: 2px 2px 0 8px; }
+.unseen > div { max-height: 110px; overflow-y: auto; padding: 0 3px 3px; }
+.unseen > div button { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 7px; width: 100%; padding: 5px 6px; border: 0; background: none; text-align: left; line-height: 1.4; }
+.unseen > div button:hover { background: var(--hover); }
+.unseen .mark { padding: 0 6px; border-radius: 99px; background: var(--tint); color: var(--accent); font-size: 11px; font-weight: 600; }
+.unseen .title, .unseen small { overflow: hidden; text-overflow: ellipsis; }
+.unseen small { grid-column: 1 / -1; color: var(--soft); font-size: 12px; font-weight: 400; }
 .spaces button[aria-checked="true"], .spaces button[aria-checked="true"]:hover { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: var(--low); }
 :root[data-scheme="dark"] .spaces button[aria-checked="true"] { background: color-mix(in srgb, var(--side) 82%, var(--text)); }
 .question pre { margin: 6px 0; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--round); max-height: 30vh; overflow: auto; }
@@ -551,6 +559,10 @@ button.link, button.link:hover:enabled { background: none; border: 0; padding: 0
   .entry button.close, .chat > header button.back, .terminals header button.back { width: 44px; height: 44px; margin: 0; }
   .chat > header button.back, .terminals header button.back { display: grid; }
   .chat > header button.back .lucide { width: 22px; height: 22px; }
+  /* The list, which tells of the notices, is behind it. */
+  .told .chat > header button.back { position: relative; }
+  .told .chat > header button.back::after { content: ""; position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+  .unseen > div button { min-height: 44px; }
   input, textarea, .sidebar input { font-size: 16px; }
   .known button { min-height: 44px; }
   .hosts select { min-height: 28px; font-size: 14px; }
