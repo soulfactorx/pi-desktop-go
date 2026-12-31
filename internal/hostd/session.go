@@ -56,6 +56,7 @@ type session struct {
 	busy    bool
 	active  time.Time // when Pi last did something
 	outside bool      // another program wrote to the file since
+	pruning bool      // a part is being taken away (prune.go)
 	name    string
 	open    int64                  // the event that began a message still being written, or 0
 	first   string                 // the first question, for a title
@@ -176,6 +177,12 @@ func (s *session) state() (piState, error) {
 // which is Pi's own response as it is.
 func (s *session) send(cmd command) (protocol.Later, error) {
 	kind := text(cmd["type"])
+	s.mu.Lock()
+	pruning := s.pruning
+	s.mu.Unlock()
+	if pruning && !readOnly(cmd) { // it would go into the file that is left
+		return nil, errors.New("대화를 지우는 중입니다. 잠시 뒤 다시 하세요")
+	}
 	tree := kind == "prompt" && strings.HasPrefix(text(cmd["message"]), "/desktop:tree ")
 	wait := defaultWait
 	switch kind {

@@ -45,18 +45,21 @@ const argument = (flag) => process.argv[process.argv.indexOf(flag) + 1];
 const dir = join(process.env.PI_CODING_AGENT_DIR ?? "/fake", "sessions", `--${process.cwd().replace(/^\//, "").replace(/\//g, "-")}--`);
 let file = process.argv.includes("--session") ? argument("--session") : join(dir, `${process.pid}.jsonl`);
 const source = process.argv.includes("--fork") ? argument("--fork") : file;
-if (existsSync(source)) {
-  for (const line of readFileSync(source, "utf8").trim().split("\n").slice(1)) {
+const read = (from) => {
+  messages.length = 0;
+  for (const line of readFileSync(from, "utf8").trim().split("\n").slice(1)) {
     const entry = JSON.parse(line);
     if (entry.type === "message") messages.push(entry.message);
     if (entry.type === "session_info") name = entry.name;
   }
-}
+};
+if (existsSync(source)) read(source);
+const entryOf = (message, i) => ({ type: "message", id: `e${i}`, parentId: i ? `e${i - 1}` : null, message });
 const save = () => {
   if (!process.env.PI_CODING_AGENT_DIR) return;
   mkdirSync(dir, { recursive: true });
   const header = { type: "session", version: 3, id: String(process.pid), timestamp: new Date().toISOString(), cwd: process.cwd() };
-  const entries = messages.map((message, i) => ({ type: "message", id: `e${i}`, parentId: i ? `e${i - 1}` : null, message }));
+  const entries = messages.map(entryOf);
   writeFileSync(file, [header, ...entries, { type: "session_info", name }].map((e) => JSON.stringify(e)).join("\n") + "\n");
 };
 
@@ -150,10 +153,12 @@ createInterface({ input: process.stdin })
     } else if (c.type === "abort_bash") {
       answers.get("bash")();
       answer();
-    } else if (c.type === "get_tree") {
-      const nodes = messages.map((message, i) => ({ entry: { type: "message", id: `e${i}`, parentId: i ? `e${i - 1}` : null, timestamp: String(i).padStart(4, "0"), message }, children: [] }));
-      nodes.forEach((n, i) => i && nodes[i - 1].children.push(n));
-      answer({ tree: nodes.slice(0, 1), leafId: messages.length ? `e${messages.length - 1}` : null });
+    } else if (c.type === "get_entries") {
+      answer({ entries: messages.map(entryOf), leafId: messages.length ? `e${messages.length - 1}` : null });
+    } else if (c.type === "switch_session") {
+      file = c.sessionPath;
+      read(file);
+      answer({ cancelled: false });
     } else if (c.type === "fork" || (c.type === "prompt" && c.message.startsWith("/desktop:tree "))) {
       const target = c.entryId ?? JSON.parse(c.message.slice(14)).target;
       const at = Number(target.slice(1));
