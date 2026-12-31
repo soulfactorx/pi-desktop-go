@@ -477,6 +477,44 @@ test("앞의 질문부터 다시 하고, 새 대화로 나눈다", async ({ page
   await expect(page.getByRole("region", { name: "지난 대화" })).toContainText("하나"); // the one left
 });
 
+test("질문과 답을 지우고, 갈래를 남기지 않고 다시 묻는다", async ({ page }) => {
+  await openFolder(page);
+  for (const text of ["하나", "둘", "셋"]) {
+    await say(page, text);
+    await expect(log(page)).toContainText(`메아리: ${text}`);
+  }
+  await settled(page);
+  const tree = page.getByRole("dialog", { name: "대화의 갈래" });
+  await page.locator(".user", { hasText: "둘" }).hover();
+  await page.locator(".user", { hasText: "둘" }).getByRole("button", { name: "질문 지우기·다시 묻기" }).click();
+  await expect(tree.getByRole("button", { name: "둘", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await tree.getByRole("button", { name: "이 질문과 답만 지우기" }).click();
+  await tree.getByRole("button", { name: "질문과 답 지우기" }).click();
+  await expect(log(page)).toContainText("지우기 전의 대화는 휴지통에 있습니다");
+  await expect(log(page)).not.toContainText("메아리: 둘");
+  await expect(log(page)).toContainText("메아리: 셋");
+
+  await say(page, "/tree");
+  await tree.getByRole("button", { name: "셋", exact: true }).click();
+  await tree.getByRole("button", { name: "이 질문부터 모두 지우고 다시 묻기" }).click();
+  await tree.getByRole("button", { name: "여기부터 모두 지우기" }).click();
+  await expect(page.getByLabel("메시지", { exact: true })).toHaveValue("셋");
+  await say(page, "넷");
+  await expect(log(page)).toContainText("메아리: 넷");
+  await expect(log(page)).not.toContainText("메아리: 셋");
+  expect(readdirSync(join(home, "session-trash")).filter((f) => f.endsWith(".jsonl"))).toHaveLength(2);
+});
+
+test("오른쪽 단추로 대화에서 찾는다", async ({ page }) => {
+  await openFolder(page);
+  await say(page, "안녕");
+  await expect(log(page)).toContainText("메아리: 안녕");
+  await page.locator(".assistant").getByText("메아리: 안녕").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "대화에서 찾기" }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.getByLabel("찾을 말")).toBeFocused();
+});
+
 test("파일과 명령을 골라 넣고, 이미지를 보낸다", async ({ page }) => {
   mkdirSync(join(home, "src"));
   writeFileSync(join(home, "src", "한글 문서.md"), "");

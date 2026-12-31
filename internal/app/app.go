@@ -334,6 +334,11 @@ func (a *App) ExportPage(host, session string) (protocol.MovePacked, error) {
 	return ask[protocol.MovePacked](a, host, protocol.SessionExport, protocol.SessionRef{SessionID: session}, 5*time.Minute)
 }
 
+// Prune takes a part of a conversation away. As it was, it is in the trash.
+func (a *App) Prune(host, session string, remove protocol.PruneRemove) (protocol.PruneResult, error) {
+	return ask[protocol.PruneResult](a, host, protocol.SessionPrune, protocol.PruneParams{SessionID: session, Remove: remove}, 5*time.Minute)
+}
+
 // OutsideSeen lets the user go on with a conversation another program wrote to.
 func (a *App) OutsideSeen(host, session string) error {
 	_, err := ask[any](a, host, protocol.SessionOutsideSeen, protocol.SessionRef{SessionID: session}, quick)

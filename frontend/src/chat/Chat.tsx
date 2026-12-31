@@ -49,6 +49,7 @@ import { Events } from "./Events";
 import { ModelPicker } from "./ModelPicker";
 import { Pictures } from "./Pictures";
 import { Quote } from "./Quote";
+import { RightClick } from "./RightClick";
 import { TreePanel } from "./TreePanel";
 import { Turns } from "./Turns";
 import { useInfo } from "./useInfo";
@@ -78,6 +79,8 @@ const CardWork = createContext<{
   stopBash?: () => void;
   /** Shows the file of a tool's arguments */
   openFile?: (args: unknown) => void;
+  /** Opens the branches at a question, by when it was sent */
+  manage?: (at: number) => void;
 }>({});
 
 export function Chat(props: {
@@ -122,6 +125,8 @@ export function Chat(props: {
   const { info, refresh, rereadModels } = useInfo(host, session, `${chat.running} ${snapshots} ${state?.online}`);
   const [panel, setPanel] = useState<"model" | "tree" | "name" | "events" | "about" | "context" | "folder">();
   const [fill, setFill] = useState<{ text: string; quote?: boolean }>();
+  /** The question the branches open at */
+  const [question, setQuestion] = useState<number>();
   const [finding, setFinding] = useState(false);
   const today = useToday();
   /** Typed after /model */
@@ -168,18 +173,33 @@ export function Chat(props: {
     }
   };
   const clone = async () => {
-    cloned.current = true;
+    anew.current = "지금까지의 대화로 새 대화를 만들었습니다. 앞의 것은 지난 대화에 있습니다";
     await pi({ type: "clone" });
     props.onChanged();
   };
   // Told once the chat is begun anew: what is said before goes with the old one.
-  const cloned = useRef(false);
+  const anew = useRef("");
   useEffect(() => {
-    if (!cloned.current) return;
-    cloned.current = false;
-    tell("지금까지의 대화로 새 대화를 만들었습니다. 앞의 것은 지난 대화에 있습니다", "info");
+    if (!anew.current) return;
+    tell(anew.current, "info");
+    anew.current = "";
   }, [snapshots, tell]);
+  const prune = async (remove: bridge.PruneRemove) => {
+    anew.current = "지웠습니다. 지우기 전의 대화는 휴지통에 있습니다";
+    try {
+      const { trashId } = await bridge.pruneSession(host, session, remove);
+      if (!trashId) tell("지우기 전의 대화를 휴지통으로 옮기지 못했습니다. 지난 대화에 남아 있습니다");
+    } catch (e) {
+      anew.current = "";
+      throw e;
+    }
+  };
   const stopBash = useCallback(() => void bridge.send(host, session, { type: "abort_bash" }).catch((e) => tell(message(e))), [host, session, tell]);
+
+  const openTree = useCallback((at?: number) => {
+    setQuestion(at);
+    setPanel("tree");
+  }, []);
 
   const reload = async () => {
     if (!info.commands.some((c) => c.name === "desktop:reload")) throw new Error("이 대화의 Pi는 앱을 업데이트하기 전에 켜졌습니다. 메뉴에서 Pi를 다시 시작하세요");
@@ -196,7 +216,7 @@ export function Chat(props: {
     else if (command === "model") {
       setWanted(rest);
       setPanel("model");
-    } else if (command === "tree" || command === "fork") setPanel("tree");
+    } else if (command === "tree" || command === "fork") openTree();
     else if (command === "session") setPanel("about");
     else if (command === "context") setPanel("context");
     else if (command === "copy") await copyAnswer();
@@ -249,7 +269,7 @@ export function Chat(props: {
   const outside = !!props.summary?.outside && !ended;
   const shut = ended || readOnly;
   const [opened, setOpened] = useState("");
-  const cardWork = useMemo(() => ({ stopBash: shut ? undefined : stopBash, openFile: viewer ? undefined : (args: unknown) => setOpened(placeOf(args, cwd) ?? "") }), [shut, stopBash, viewer, cwd]);
+  const cardWork = useMemo(() => ({ stopBash: shut ? undefined : stopBash, openFile: viewer ? undefined : (args: unknown) => setOpened(placeOf(args, cwd) ?? ""), manage: shut ? undefined : openTree }), [shut, stopBash, viewer, cwd, openTree]);
   const items: MenuItem[] = [
     { label: "대화에서 찾기", icon: <Search />, run: () => setFinding(true) },
     { label: "컨텍스트", icon: <ChartPie />, run: () => setPanel("context"), disabled: ended },
@@ -259,7 +279,7 @@ export function Chat(props: {
       : [
           { label: "작업 폴더", icon: <FolderGit2 />, run: () => setPanel("folder"), disabled: !cwd },
           { label: "이름 바꾸기", icon: <PenLine />, run: () => setPanel("name"), disabled: shut },
-          { label: "대화의 갈래", icon: <GitBranch />, run: () => setPanel("tree"), disabled: shut },
+          { label: "대화의 갈래", icon: <GitBranch />, run: () => openTree(), disabled: shut },
           { label: "컨텍스트 요약하기", icon: <FoldVertical />, run: () => void compact(), disabled: shut || chat.running },
           { label: "마지막 답 복사", icon: <Copy />, apart: true, run: () => void run(copyAnswer()), disabled: !lastAnswer() },
           { label: "HTML로 저장", icon: <FileDown />, run: () => void run(savePage()), disabled: ended || saving || chat.items.length === 0 },
@@ -409,6 +429,7 @@ export function Chat(props: {
           }}
         />
       </div>
+      <RightClick view={list} onFind={() => setFinding(true)} />
       <Quote view={list} onQuote={viewer ? undefined : (text) => setFill({ text, quote: true })} />
 
       <div className="column bottom">
@@ -561,6 +582,8 @@ export function Chat(props: {
           session={session}
           busy={chat.running}
           canMove={info.commands.some((c) => c.name === "desktop:tree")}
+          at={question}
+          onPrune={prune}
           onDone={(text) => {
             setPanel(undefined);
             props.onChanged();
@@ -657,6 +680,7 @@ const Item = memo(function Item({ item }: { item: ChatItem }) {
               <When ms={item.at} />
             </small>
           )}
+          {item.at !== undefined && <Manage at={item.at} />}
         </div>
       );
     case "assistant":
@@ -694,6 +718,16 @@ const Item = memo(function Item({ item }: { item: ChatItem }) {
 });
 
 const textOf = (blocks: AssistantBlock[]) => blocks.flatMap((b) => (b.type === "text" && b.text.trim() ? [b.text.trim()] : [])).join("\n\n");
+
+function Manage({ at }: { at: number }) {
+  const { manage } = useContext(CardWork);
+  if (!manage) return null;
+  return (
+    <button className="ghost manage-turn" title="이 질문을 지우거나, 여기로 돌아가 다시 묻기" aria-label="질문 지우기·다시 묻기" onClick={() => manage(at)}>
+      <GitBranch />
+    </button>
+  );
+}
 
 function CopyAnswer({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);

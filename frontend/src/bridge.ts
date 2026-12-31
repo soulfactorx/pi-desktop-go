@@ -273,6 +273,16 @@ export interface StoredChange {
 }
 
 /** A conversation that was thrown away. */
+/** What to take away: a question and its answer, a question and all after it, or every branch but this one */
+export type PruneRemove = { kind: "turn" | "from"; entryId: string } | { kind: "others" };
+
+export interface PruneResult {
+  questions: number;
+  text?: string;
+  /** Missing: the conversation as it was is still among the saved ones */
+  trashId?: string;
+}
+
 export interface TrashedSession {
   id: string;
   deletedAt: number;
@@ -403,6 +413,7 @@ export const claimWriter = (host: string, session: string) => call<void>("ClaimW
 export const answer = (host: string, session: string, reply: Record<string, unknown>) =>
   call<void>("Answer", host, session, reply);
 export const outsideSeen = (host: string, session: string) => call<void>("OutsideSeen", host, session);
+export const pruneSession = (host: string, session: string, remove: PruneRemove) => call<PruneResult>("Prune", host, session, remove);
 export const changeStored = (host: string, change: StoredChange) => call<void>("ChangeStored", host, change);
 export const trash = (host: string) => call<TrashedSession[]>("Trash", host);
 /** A web page of the conversation, for moveOut */

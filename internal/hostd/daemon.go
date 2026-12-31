@@ -463,6 +463,16 @@ func (d *daemon) handle(c *client) {
 		}
 		return protocol.Later(s.exportPage), nil
 	}))
+	h(protocol.SessionPrune, params(func(p protocol.PruneParams) (any, error) {
+		s, err := d.session(p.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.needWriter(c); err != nil {
+			return nil, err
+		}
+		return protocol.Later(func() (any, error) { return d.prune(s, p.Remove) }), nil
+	}))
 	h(protocol.SessionOutsideSeen, params(func(p protocol.SessionRef) (any, error) {
 		s, err := d.session(p.SessionID)
 		if err == nil {

@@ -1,9 +1,18 @@
 /**
- * Lays out Pi's get_tree for the screen. What follows one after another
- * stays at one depth; only where the conversation branches is it moved in.
+ * Lays out the conversation's entries for the screen. What follows one after
+ * another stays at one depth; only where the conversation branches is it
+ * moved in.
  */
+export interface Entry extends Record<string, unknown> {
+  id?: string;
+  parentId?: string | null;
+  type?: string;
+  timestamp?: string;
+}
+
+/** An entry as Pi's get_tree has it: with all that comes after it inside */
 export interface TreeNode {
-  entry: Record<string, unknown> & { id?: string; parentId?: string | null; type?: string; timestamp?: string };
+  entry: Entry;
   children: TreeNode[];
   label?: string;
 }
@@ -14,6 +23,8 @@ export interface Row {
   kind: "user" | "assistant" | "note";
   text: string;
   label?: string;
+  /** When it was said (ms), as the chat has it too */
+  at?: number;
   /** On the way from the beginning to where the conversation is now */
   active: boolean;
   /** Where the conversation is now, or the last shown before it */
@@ -22,32 +33,54 @@ export interface Row {
 
 const CHARS = 160;
 
-// No recursion: a long conversation is as deep as it is long.
-export function layoutTree(tree: TreeNode[], leaf: string | null | undefined): Row[] {
-  const parents = new Map<string, string | null>();
+/** get_tree's answer as the list that get_entries gives. */
+export function flatten(tree: TreeNode[]): Entry[] {
+  const all: Entry[] = [];
   for (const stack = [...tree]; stack.length > 0; ) {
     const node = stack.pop()!;
-    parents.set(String(node.entry.id), node.entry.parentId ?? null);
-    stack.push(...node.children);
+    all.push(node.entry);
+    if (node.label) all.push({ type: "label", targetId: node.entry.id, label: node.label });
+    for (const child of node.children) stack.push(child);
+  }
+  return all;
+}
+
+// No recursion: a long conversation is as deep as it is long.
+export function layoutTree(entries: Entry[], leaf: string | null | undefined): Row[] {
+  const byId = new Map<string, Entry>();
+  const labels = new Map<unknown, unknown>(); // the last one counts, an empty one too
+  for (const e of entries) {
+    if (e.id) byId.set(e.id, e);
+    if (e.type === "label") labels.set(e.targetId, e.label);
+  }
+  const parentOf = (e: Entry) => (e.parentId && e.parentId !== e.id && byId.has(e.parentId) ? e.parentId : "");
+  const children = new Map<string, Entry[]>();
+  for (const e of byId.values()) {
+    const list = children.get(parentOf(e));
+    if (list) list.push(e);
+    else children.set(parentOf(e), [e]);
   }
   const active = new Set<string>();
-  for (let id = leaf; id && !active.has(id); id = parents.get(id)) active.add(id);
+  for (let e = byId.get(leaf ?? ""); e && !active.has(e.id!); e = byId.get(parentOf(e))) active.add(e.id!);
 
   const rows: Row[] = [];
-  const stack: Array<{ node: TreeNode; depth: number }> = [];
-  const push = (nodes: TreeNode[], depth: number) => {
-    const ordered = [...nodes].sort((a, b) => String(a.entry.timestamp ?? "").localeCompare(String(b.entry.timestamp ?? "")));
-    for (const node of ordered.reverse()) stack.push({ node, depth });
+  const stack: Array<{ entry: Entry; depth: number }> = [];
+  const push = (after: Entry[], depth: number) => {
+    const ordered = [...after].sort((a, b) => String(a.timestamp ?? "").localeCompare(String(b.timestamp ?? "")));
+    for (const entry of ordered.reverse()) stack.push({ entry, depth });
   };
-  push(tree, 0);
+  push(children.get("") ?? [], 0);
   while (stack.length > 0) {
-    const { node, depth } = stack.pop()!;
-    const shown = describe(node.entry);
-    const id = String(node.entry.id);
-    if (shown || node.label) {
-      rows.push({ id, depth, kind: "note", text: "", ...shown, active: active.has(id), here: false, ...(node.label ? { label: node.label } : {}) });
+    const { entry, depth } = stack.pop()!;
+    const shown = describe(entry);
+    const id = entry.id!;
+    const label = labels.get(id);
+    if (shown || label) {
+      const at = (entry.message as { timestamp?: unknown } | undefined)?.timestamp;
+      rows.push({ id, depth, kind: "note", text: "", ...shown, active: active.has(id), here: false, ...(label ? { label: String(label) } : {}), ...(typeof at === "number" ? { at } : {}) });
     }
-    push(node.children, node.children.length > 1 ? depth + 1 : depth);
+    const after = children.get(id) ?? [];
+    push(after, after.length > 1 ? depth + 1 : depth);
   }
   const here = rows.findLast((r) => r.active);
   if (here) here.here = true;
@@ -55,7 +88,7 @@ export function layoutTree(tree: TreeNode[], leaf: string | null | undefined): R
 }
 
 /** What to show of an entry; most (tools, settings) are left out. */
-function describe(entry: TreeNode["entry"]): { kind: Row["kind"]; text: string } | undefined {
+function describe(entry: Entry): { kind: Row["kind"]; text: string } | undefined {
   if (entry.type === "message") {
     const message = (entry.message ?? {}) as { role?: string; content?: unknown };
     const text = snippet(textOf(message.content));
@@ -79,11 +112,6 @@ function snippet(text: string): string {
 }
 
 /** The whole text of a user's message, to be written anew. */
-export function userText(tree: TreeNode[], id: string): string {
-  for (const stack = [...tree]; stack.length > 0; ) {
-    const node = stack.pop()!;
-    if (node.entry.id === id) return textOf((node.entry.message as { content?: unknown } | undefined)?.content);
-    stack.push(...node.children);
-  }
-  return "";
+export function userText(entries: Entry[], id: string): string {
+  return textOf((entries.find((e) => e.id === id)?.message as { content?: unknown } | undefined)?.content);
 }
