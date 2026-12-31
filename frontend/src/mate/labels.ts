@@ -74,7 +74,8 @@ export function at(ms: number, now = Date.now()): string {
   if (apart === 0) return `오늘 ${time}`;
   if (apart === 1) return `내일 ${time}`;
   if (apart === -1) return `어제 ${time}`;
-  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${time}`;
+  const year = d.getFullYear() === new Date(now).getFullYear() ? "" : `${d.getFullYear()}년 `;
+  return `${year}${d.getMonth() + 1}월 ${d.getDate()}일 ${time}`;
 }
 
 export function lasted(run: Pick<RunRecord, "startedAt" | "endedAt">): string {

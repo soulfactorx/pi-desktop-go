@@ -151,9 +151,9 @@ function Line(props: { line: ChatLine; open: boolean; disabled: boolean; onAnswe
   if (line.kind === "divider") return <div className="notice divider" role="separator">{line.text || "새 대화"}</div>;
   if (line.role === "user")
     return (
-      <div className="user" title={at(line.at)}>
+      <div className="user">
         {line.text}
-        {(!!line.images || line.source === "telegram") && <small>{[line.source === "telegram" && "휴대폰에서", line.images && `이미지 ${line.images}장`].filter(Boolean).join(" · ")}</small>}
+        <small>{[at(line.at), line.source === "telegram" && "휴대폰에서", line.images && `이미지 ${line.images}장`].filter(Boolean).join(" · ")}</small>
       </div>
     );
   if (line.kind === "notice") return <div className="notice">{line.text}</div>;

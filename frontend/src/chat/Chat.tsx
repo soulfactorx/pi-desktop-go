@@ -56,6 +56,7 @@ import { placeOf } from "./touched";
 import { useDevMode } from "./useDevMode";
 import { useNext } from "./useNext";
 import { useSession } from "./useSession";
+import { Today, useToday, When } from "./When";
 import { WorkFolder } from "./WorkFolder";
 
 /** What of Pi's thinking levels is shown */
@@ -122,6 +123,7 @@ export function Chat(props: {
   const [panel, setPanel] = useState<"model" | "tree" | "name" | "events" | "about" | "context" | "folder">();
   const [fill, setFill] = useState<{ text: string; quote?: boolean }>();
   const [finding, setFinding] = useState(false);
+  const today = useToday();
   /** Typed after /model */
   const [wanted, setWanted] = useState("");
   const [saving, setSaving] = useState(false);
@@ -370,9 +372,11 @@ export function Chat(props: {
         >
           <div className="column" role="log" aria-label="대화 내용">
             <CardWork.Provider value={cardWork}>
-              {chat.items.map((item) => (
-                <Item key={item.key} item={item} />
-              ))}
+              <Today.Provider value={today}>
+                {chat.items.map((item) => (
+                  <Item key={item.key} item={item} />
+                ))}
+              </Today.Provider>
             </CardWork.Provider>
             {loaded && chat.items.length === 0 && (
               <div className="welcome">
@@ -648,6 +652,11 @@ const Item = memo(function Item({ item }: { item: ChatItem }) {
         <div className="user">
           {item.images && <Pictures list={item.images} />}
           {item.text}
+          {item.at && (
+            <small>
+              <When ms={item.at} />
+            </small>
+          )}
         </div>
       );
     case "assistant":
@@ -659,10 +668,12 @@ const Item = memo(function Item({ item }: { item: ChatItem }) {
           {!item.done && <span className="cursor" />}
           {item.stopReason === "aborted" && <p className="problem">중지했습니다.</p>}
           {item.stopReason === "error" && <p className="problem">{item.errorMessage || "응답을 받지 못했습니다."}</p>}
-          {item.usage && (
+          {(item.at || item.usage) && (
             <small className="usage">
-              입력 {formatTokens(item.usage.input + item.usage.cacheRead + item.usage.cacheWrite)} · 출력 {formatTokens(item.usage.output)}
-              {item.usage.cost ? ` · $${item.usage.cost.toFixed(4)}` : ""}
+              {item.at && <When ms={item.at} />}
+              {item.at && item.usage && " · "}
+              {item.usage && `입력 ${formatTokens(item.usage.input + item.usage.cacheRead + item.usage.cacheWrite)} · 출력 ${formatTokens(item.usage.output)}`}
+              {item.usage?.cost ? ` · $${item.usage.cost.toFixed(4)}` : ""}
             </small>
           )}
           {item.done && textOf(item.blocks) && <CopyAnswer text={textOf(item.blocks)} />}
