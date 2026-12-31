@@ -583,6 +583,42 @@ test("푸시가 없는 브라우저에서는 화면이 스스로 알린다", asy
   await expect.poll(() => page.evaluate(() => (window as unknown as { shown: string[] }).shown)).toEqual(["세기: 작업을 마쳤습니다"]);
 });
 
+test("보지 않는 동안 온 알림이 Pi, Agent, Mate 중 어디에 왔는지 보이고, 누르면 그곳이 열린다", async ({ page }) => {
+  const list = page.getByRole("region", { name: "확인하지 않은 알림" });
+  const space = (name: string) => page.getByRole("radio", { name });
+  await openFolder(page);
+  await say(page, "하나");
+  await expect(log(page)).toContainText("메아리: 하나");
+  await expect(list).toHaveCount(0);
+  await space("Agent").click();
+  await openFolder(page);
+  await say(page, "세기");
+  await expect(log(page)).toContainText("n2");
+  await page.goto("about:blank"); // nobody looks when it ends
+  const file = join(home, "unseen.json");
+  await expect.poll(() => existsSync(file) && readFileSync(file, "utf8"), { timeout: 20_000 }).toContain("작업을 마쳤습니다");
+  // Mate has no Pi here to do something with.
+  const kept = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify([...kept, { id: "m", of: "m", host: "local", space: "mate", session: "", title: "새 제안: 정리", text: "임무", at: Date.now() }]));
+
+  await page.goto(url());
+  await space("Pi").click();
+  await expect(list.getByRole("button", { name: /^Agent 세기/ })).toBeVisible();
+  await expect(space("Agent")).toHaveText("Agent1");
+  await expect(space("Mate")).toHaveText("Mate1");
+  await expect(space("Pi")).toHaveText("Pi");
+  await list.getByRole("button", { name: /^Mate 새 제안: 정리/ }).click();
+  await expect(space("Mate")).toBeChecked();
+  await expect(space("Mate")).toHaveText("Mate");
+  await expect(nav(page).getByRole("button", { name: "인박스" })).toHaveAttribute("aria-current", "page");
+  // Also when the conversation is opened in another way, once it was looked at.
+  await space("Agent").click();
+  await expect(log(page)).toContainText(counted);
+  await expect(list).toBeVisible();
+  await expect(list).toHaveCount(0);
+  await expect.poll(() => readFileSync(file, "utf8")).toBe("[]");
+});
+
 test("알림을 켜면 서버가 푸시로 보내고, 누르면 그 대화가 열린다", async ({ page, context }) => {
   // The tests' browser allows no notices and has no push service: a
   // subscription as one would give it.

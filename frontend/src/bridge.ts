@@ -414,6 +414,19 @@ export const notifies = () => call<boolean>("Notifies");
 export const hidden = () => call<void>("Hidden");
 export const pushKey = () => call<string>("PushKey");
 export const pushSubscribe = (subscription: PushSubscriptionJSON) => call<void>("PushSubscribe", subscription);
+/** A notice that was not looked into yet (internal/app/unseen.go) */
+export interface Unseen {
+  id: string;
+  host: string;
+  space: Space;
+  /** "" for what the agent and Mate do by themselves */
+  session: string;
+  title: string;
+  text: string;
+  at: number;
+}
+export const unseen = () => call<Unseen[]>("Unseen");
+export const seen = (ids: string[]) => call<void>("Seen", ids);
 export const testNotice = () => call<void>("TestNotice");
 /** Whether the machine itself shows notices, where it can: the desktop program, or a server with its own */
 export const noticesOn = () => call<boolean>("NoticesOn");
