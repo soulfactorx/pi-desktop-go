@@ -193,8 +193,13 @@ func (d *Desktop) open(hidden bool) {
 
 // PickFolder asks for a folder of this machine; "" is none.
 func (d *Desktop) PickFolder() (string, error) {
-	return d.app.Dialog.OpenFile().CanChooseFiles(false).CanChooseDirectories(true).CanCreateDirectories(true).
+	folder, err := d.app.Dialog.OpenFile().CanChooseFiles(false).CanChooseDirectories(true).CanCreateDirectories(true).
 		SetTitle("작업 폴더 고르기").PromptForSingleSelection()
+	// Only on Windows is a cancelled dialog an error; Wails keeps its value internal.
+	if err != nil && strings.Contains(err.Error(), "cancelled by user") {
+		return "", nil
+	}
+	return folder, err
 }
 
 // Inspect opens the web view's own developer tools.
