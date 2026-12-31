@@ -212,6 +212,8 @@ main > .banner { margin: 10px 16px 0; }
 .user img { display: block; max-width: 100%; max-height: 260px; border-radius: 8px; }
 .user.waiting { opacity: 0.65; }
 .user small { display: block; color: var(--soft); font-size: 12px; user-select: none; -webkit-user-select: none; }
+.user { position: relative; }
+.manage-turn { position: absolute; right: calc(100% + 4px); bottom: 2px; padding: 4px 6px; color: var(--soft); }
 .usage { color: var(--soft); font-size: 12px; }
 .assistant > .ghost { font-size: 12px; padding: 1px 6px; margin-left: -6px; }
 .assistant > .usage + .ghost { margin-left: 4px; }
@@ -293,6 +295,7 @@ summary:has(> .turn)::-webkit-details-marker { display: none; }
 .markdown pre code { background: none; padding: 0; }
 /* Under every step of a long answer it would be a crowd. */
 @media (hover: hover) and (pointer: fine) { .assistant:not(:hover) > .copy:not(:focus-visible, .usage + .copy) { opacity: 0; } }
+@media (hover: hover) and (pointer: fine) { .user:not(:hover) > .manage-turn:not(:focus-visible) { opacity: 0; } }
 .code { position: relative; }
 .code .tools { position: absolute; top: 6px; right: 6px; padding: 1px 8px; font-size: 12px; background: var(--bg); opacity: 0; }
 .code:hover .tools, .code .tools:focus-visible { opacity: 1; }
@@ -355,8 +358,12 @@ summary:has(> .turn)::-webkit-details-marker { display: none; }
 .rows .branch.active { color: var(--text); }
 .rows .branch.by-user.active { font-weight: 600; }
 .rows mark { background: var(--accent); color: var(--on-accent); border-radius: 4px; padding: 0 5px; }
+.prune { margin-top: 10px; }
+.prune .hint { margin: 6px 0 0; font-size: 13px; }
 .menu { position: relative; }
 .menu > div { position: absolute; right: 0; top: calc(100% + 6px); z-index: 4; min-width: 200px; background: var(--float); border: 1px solid var(--line); border-radius: 12px; padding: 5px; box-shadow: var(--high); display: flex; flex-direction: column; animation: rise 0.12s ease-out; }
+.menu.at-pointer { position: fixed; z-index: 5; }
+.menu.at-pointer > div { position: static; }
 .menu > div { max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px); overflow-y: auto; }
 .menu > button[aria-expanded="true"] { background: var(--selected); color: var(--text); }
 .menu > div button { flex: none; display: flex; align-items: center; gap: 10px; background: none; border: 0; border-radius: 7px; text-align: left; padding: 5px 24px 5px 10px; font-size: 13.5px; font-weight: 400; }

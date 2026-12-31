@@ -66,7 +66,8 @@ func (d *daemon) changeStored(p protocol.StoredChange) (any, error) {
 	case "name":
 		return nil, nameStored(p.Path, p.Name)
 	case "trash":
-		return nil, trashStored(p.Path)
+		_, err := trashStored(p.Path)
+		return nil, err
 	}
 	return nil, protocol.Errorf(protocol.CodeInvalidParams, "모르는 일입니다: %s", p.What)
 }
@@ -108,23 +109,24 @@ func nameStored(path, name string) error {
 	return errors.Join(err, f.Close())
 }
 
-func trashStored(path string) error {
+// trashStored gives the id it has in the trash.
+func trashStored(path string) (string, error) {
 	if err := os.MkdirAll(sessionTrash(), 0o700); err != nil {
-		return err
+		return "", err
 	}
 	now := time.Now()
 	to := filepath.Join(sessionTrash(), now.UTC().Format("20060102-150405")+"-"+filepath.Base(path))
 	if _, err := os.Stat(to); err == nil {
-		return fmt.Errorf("이미 휴지통에 있습니다: %s", filepath.Base(path))
+		return "", fmt.Errorf("이미 휴지통에 있습니다: %s", filepath.Base(path))
 	}
 	if err := os.WriteFile(to+trashNote, rawJSON(trashed{path, now.UnixMilli()}), 0o600); err != nil {
-		return err
+		return "", err
 	}
 	if err := moveAcross(path, to); err != nil {
 		_ = os.Remove(to + trashNote)
-		return err
+		return "", err
 	}
-	return nil
+	return filepath.Base(to), nil
 }
 
 // moveAcross moves a file, to another disk too, and never over another file.

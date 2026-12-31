@@ -94,7 +94,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: soulfactorx/pi-desktop
-          ref: 4294d31256b273e7a6258b41c48502fe5e43476a
+          ref: 7f4bed6b900a2c3ec1f9278c6eaa3071ba586749
           path: .pi-desktop
       - name: pi-desktop's daemon tests
         run: |

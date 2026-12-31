@@ -44,6 +44,7 @@ const (
 	SessionSend        = "session.send"
 	SessionClose       = "session.close"
 	SessionClaimWriter = "session.claimWriter"
+	SessionPrune       = "session.prune"
 	SessionSnapshot    = "session.snapshot" // not in pi-desktop
 	SessionHistory     = "session.history"
 	SessionExport      = "session.export"      // the four are not in pi-desktop
@@ -204,6 +205,25 @@ type AttachResult struct {
 
 type SessionRef struct {
 	SessionID string `json:"sessionId"`
+}
+
+// PruneRemove is what to take away of a conversation: a question and its
+// answer (turn), a question and all after it (from), or every branch but the
+// one the conversation is in (others).
+type PruneRemove struct {
+	Kind    string `json:"kind"`
+	EntryID string `json:"entryId,omitempty"`
+}
+
+type PruneParams struct {
+	SessionID string      `json:"sessionId"`
+	Remove    PruneRemove `json:"remove"`
+}
+
+type PruneResult struct {
+	Questions int    `json:"questions"`         // how many went
+	Text      string `json:"text,omitempty"`    // of the question chosen, to ask it anew
+	TrashID   string `json:"trashId,omitempty"` // the conversation as it was; empty: it is still in its place
 }
 
 // Snapshot is a session's conversation at one moment. Whoever shows Messages
