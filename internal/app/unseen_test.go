@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -31,7 +32,7 @@ func TestUnseen(t *testing.T) {
 	list()
 	add(Notice{Host: "local", Session: "a", Text: "asks"})
 	was := list(": asks")
-	time.Sleep(time.Millisecond)
+	time.Sleep(20 * time.Millisecond) // Windows' clock goes in steps
 	add(Notice{Host: "local", Space: "mate", Task: "a", Text: "proposes"})
 	add(Notice{Host: "local", Space: "agent", Task: "b", Text: "did it"})
 	add(Notice{Host: "local", Session: "a", Text: "done"}) // in the place of its older one
@@ -48,8 +49,8 @@ func TestUnseen(t *testing.T) {
 		t.Fatal(err)
 	}
 	list()
-	for range unseenKept + 5 {
-		add(Notice{Task: time.Now().String()})
+	for i := range unseenKept + 5 {
+		add(Notice{Task: strconv.Itoa(i)})
 	}
 	if got, _ := a.Unseen(); len(got) != unseenKept {
 		t.Errorf("%d are kept", len(got))
