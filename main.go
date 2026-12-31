@@ -168,6 +168,10 @@ type Desktop struct {
 
 	// notices shows the system's notices, once it can.
 	notices atomic.Pointer[notifications.NotificationService]
+
+	// unseen shows in the tray whether something was told of since a window
+	// was last looked at; nil without a tray.
+	unseen func(bool)
 }
 
 // NewWindow opens another window. Each shows what it likes; the
@@ -189,6 +193,9 @@ func (d *Desktop) open(hidden bool) {
 			w.Hide()
 		}
 	})
+	if d.unseen != nil {
+		w.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) { d.unseen(false) })
+	}
 }
 
 // PickFolder asks for a folder of this machine; "" is none.
@@ -224,21 +231,15 @@ func (d *Desktop) show() {
 	all[0].Focus()
 }
 
-// notify shows the system's notices when Pi is done or asks something and no
-// window is looked at. Not one of Wails' services: it can't start in a macOS
-// program without a bundle, and the app would end with it.
+// notify tells when Pi is done or asks something and no window is looked at:
+// with the system's notices, where they can be shown, and on the tray icon.
 func (d *Desktop) notify(a *app.App) {
 	desktop.InitCOM()
-	n := notifications.New()
-	if err := n.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
-		log.Print("notifications: ", err)
-		return
+	n := notifier()
+	if n != nil {
+		n.OnNotificationResponse(func(notifications.NotificationResult) { d.show() })
+		d.notices.Store(n)
 	}
-	if ok, err := n.RequestNotificationAuthorization(); err != nil || !ok {
-		return
-	}
-	n.OnNotificationResponse(func(notifications.NotificationResult) { d.show() })
-	d.notices.Store(n)
 	looking := func() bool {
 		return slices.ContainsFunc(d.app.Window.GetAll(), func(w application.Window) bool { return w.IsFocused() })
 	}
@@ -246,11 +247,35 @@ func (d *Desktop) notify(a *app.App) {
 		if !a.NoticesOn() {
 			return
 		}
+		if d.unseen != nil {
+			d.unseen(true)
+			if looking() { // since just now, and the focus came before the badge
+				d.unseen(false)
+			}
+		}
+		if n == nil {
+			return
+		}
 		// The agent's tasks are of no conversation, and without an ID nothing is shown.
 		if err := n.SendNotification(notifications.NotificationOptions{ID: cmp.Or(v.Session, "task "+v.Title), Title: v.Title, Body: v.Text}); err != nil {
 			log.Print("notifications: ", err)
 		}
 	})
+}
+
+// notifier shows the system's notices; nil where it can't or may not. Not one
+// of Wails' services: it can't start in a macOS program without a bundle, and
+// the app would end with it.
+func notifier() *notifications.NotificationService {
+	n := notifications.New()
+	if err := n.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		log.Print("notifications: ", err)
+		return nil
+	}
+	if ok, err := n.RequestNotificationAuthorization(); err != nil || !ok {
+		return nil
+	}
+	return n
 }
 
 // TestNotice shows a notice the way the others come, also while the window is
@@ -278,5 +303,27 @@ func (d *Desktop) addTray() {
 	tray.SetMenu(menu)
 	if runtime.GOOS != "darwin" { // there a click opens the menu
 		tray.OnClick(d.show)
+	}
+	badged, err := desktop.Badged(icon)
+	if err != nil {
+		log.Print("tray: ", err)
+		return
+	}
+	var mu sync.Mutex
+	shown := false
+	d.unseen = func(on bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		if on == shown {
+			return
+		}
+		shown = on
+		if on {
+			tray.SetIcon(badged)
+			tray.SetTooltip("Pi Desktop: 확인하지 않은 알림이 있습니다")
+		} else {
+			tray.SetIcon(icon)
+			tray.SetTooltip("Pi Desktop")
+		}
 	}
 }

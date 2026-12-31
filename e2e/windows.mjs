@@ -41,6 +41,15 @@ function screen(name) {
   // In the log too, small, for who can't fetch the artifact.
   console.log(`screen ${name}`, shell(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${file}'); $w=[int]($s.Width*0.7); $h=[int]($s.Height*0.7); $m=New-Object IO.MemoryStream; (New-Object Drawing.Bitmap $b,$w,$h).Save($m,[Drawing.Imaging.ImageFormat]::Jpeg); [Convert]::ToBase64String($m.ToArray())`).trim());
 }
+/** What the taskbar's icons are called: of one in the tray it is the tooltip. In base64, for the Korean in it. */
+const taskbar = () =>
+  Buffer.from(
+    shell(`Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+      $A=[Windows.Automation.AutomationElement]; $bar=$A::RootElement.FindFirst('Children',(New-Object Windows.Automation.PropertyCondition($A::ClassNameProperty,'Shell_TrayWnd')))
+      $names=@($bar.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join "\n"
+      [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($names))`).trim(),
+    "base64",
+  ).toString();
 const running = () => execFileSync("tasklist", ["/FI", "IMAGENAME eq pi-desktop.exe", "/FO", "CSV", "/NH"], { encoding: "utf8" });
 
 const log = [];
@@ -76,6 +85,8 @@ try {
   await p.getByLabel("메시지", { exact: true }).press("Enter");
   await p.getByRole("log").getByText("휴대폰에서 답합니다").first().waitFor();
   console.log("ok: it talks with Pi");
+  // Its icon in the tray is to be seen, not among those that Windows hides.
+  shell("Get-ChildItem 'HKCU:\\Control Panel\\NotifyIconSettings' | Where-Object { $_.GetValue('ExecutablePath') -like '*pi-desktop.exe' } | Set-ItemProperty -Name IsPromoted -Value 1 -Type DWord");
   // Nobody looks at the window when work ends: Windows shows a notice.
   shell("(New-Object -ComObject Shell.Application).MinimizeAll()");
   await wait(2000);
@@ -84,6 +95,11 @@ try {
   await p.getByRole("log").getByText("휴대폰에서 답합니다").nth(1).waitFor();
   await wait(4000);
   screen("notice.png");
+  const UNSEEN = "확인하지 않은 알림이 있습니다";
+  await until("the tray tells of it", () => taskbar().includes(UNSEEN)).catch((e) => {
+    console.log(taskbar());
+    throw e;
+  });
   console.log(
     "notice:",
     shell(`$ErrorActionPreference='Continue'; [void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]
@@ -95,6 +111,9 @@ try {
   );
   shell("(New-Object -ComObject Shell.Application).UndoMinimizeALL()");
   await wait(2000);
+  shell(`(New-Object -ComObject WScript.Shell).AppActivate(${app.pid})`);
+  await until("and no more once the window is looked at", () => !taskbar().includes(UNSEEN));
+  screen("seen.png");
   await p.getByRole("button", { name: "업데이트", exact: true }).waitFor({ timeout: 60_000 });
   screen("before.png");
   await p.getByRole("button", { name: "업데이트", exact: true }).click();
