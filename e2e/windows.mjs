@@ -86,7 +86,7 @@ try {
   await p.getByRole("log").getByText("휴대폰에서 답합니다").first().waitFor();
   console.log("ok: it talks with Pi");
   // Its icon in the tray is to be seen, not among those that Windows hides.
-  shell("Get-ChildItem 'HKCU:\\Control Panel\\NotifyIconSettings' | Where-Object { $_.GetValue('ExecutablePath') -like '*pi-desktop.exe' } | Set-ItemProperty -Name IsPromoted -Value 1 -Type DWord");
+  shell("Get-ChildItem 'HKCU:\\Control Panel\\NotifyIconSettings' | Where-Object { $_.GetValue('ExecutablePath') -like '*pi-desktop.exe' } | ForEach-Object { Set-ItemProperty -LiteralPath $_.PSPath -Name IsPromoted -Value 1 -Type DWord }");
   // Nobody looks at the window when work ends: Windows shows a notice.
   shell("(New-Object -ComObject Shell.Application).MinimizeAll()");
   await wait(2000);
