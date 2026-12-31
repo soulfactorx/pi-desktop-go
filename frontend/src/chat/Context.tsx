@@ -61,14 +61,22 @@ export function Context(props: {
 
   const share = (tokens: number) => (size ? `${((tokens / size) * 100).toFixed(1)}%` : "");
   const begins = compaction && size ? Math.max(0, size - compaction.reserve) : undefined;
-  const whole = size ?? parts?.reduce((n, p) => n + p.tokens, 0) ?? 1;
+  const known = parts?.reduce((n, p) => n + p.tokens, 0) ?? 0;
+  const whole = size ?? Math.max(known, 1);
   return (
     <Modal label="컨텍스트" className="context" onClose={props.onClose}>
       <h2>컨텍스트</h2>
       <div className="page">
         <p>
           {total === null ? (
-            "지금은 쓴 양을 모릅니다. 다음 답이 오면 보입니다."
+            <>
+              {known > 0 && (
+                <>
+                  대화는 <b className="big">약 {formatTokens(known)}</b> 토큰입니다.{" "}
+                </>
+              )}
+              {size === undefined ? "모델을 고르면 얼마나 찼는지 보입니다." : "시스템 프롬프트까지 더한 정확한 양은 다음 답이 오면 보입니다."}
+            </>
           ) : (
             <>
               <b className="big">{share(total)}</b> {formatTokens(total)} / {formatTokens(size)} 토큰을 썼습니다.

@@ -340,6 +340,17 @@ test("무엇이 컨텍스트를 차지하는지 보고, 남길 것을 적어 요
   await expect(log(page)).toContainText("요약했습니다: 바꾼 파일");
 });
 
+test("지난 대화를 열어도 무엇이 컨텍스트를 차지하는지 본다", async ({ page }) => {
+  await openFolder(page);
+  await say(page, "가".repeat(400));
+  await expect(log(page)).toContainText("메아리: 가");
+  await settled(page);
+  await page.getByRole("button", { name: "대화 닫기" }).first().click();
+  await page.getByRole("region", { name: "지난 대화" }).getByRole("button", { name: /가가가/ }).click();
+  await page.getByRole("button", { name: "컨텍스트" }).click();
+  await expect(page.getByRole("dialog", { name: "컨텍스트" }).getByRole("row", { name: "질문" })).toContainText("300");
+});
+
 test("모델 목록이 늦게 와도, 그 전에 누른 Enter가 모델을 고른다", async ({ page }) => {
   await openFolder(page);
   const picked = page.getByRole("button", { name: "모델 고르기" });
