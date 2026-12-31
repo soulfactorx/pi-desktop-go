@@ -14,18 +14,13 @@ interface Stats {
   contextUsage?: { tokens: number | null; contextWindow: number };
 }
 
-/** What a conversation used so far, where it is, and how it is kept from growing too long. */
-export function About(props: { host: string; session: string; cwd: string; pi?: string; readOnly: boolean; onClose: () => void }) {
+/** What a conversation used so far, and where it is. */
+export function About(props: { host: string; session: string; cwd: string; pi?: string; onClose: () => void }) {
   const { host, session } = props;
   const [stats, setStats] = useState<Stats>();
-  const [compacts, setCompacts] = useState<boolean>();
   const [problem, setProblem] = useState("");
   useEffect(() => {
-    const load = async () => {
-      setStats((await bridge.send(host, session, { type: "get_session_stats" })) as Stats);
-      setCompacts(((await bridge.send(host, session, { type: "get_state" })) as { autoCompactionEnabled?: boolean }).autoCompactionEnabled);
-    };
-    load().catch((e) => setProblem(message(e)));
+    bridge.send(host, session, { type: "get_session_stats" }).then((s) => setStats(s as Stats), (e) => setProblem(message(e)));
   }, [host, session]);
   const used = stats?.tokens;
   const rows: Array<[string, string | undefined]> = [
@@ -53,24 +48,6 @@ export function About(props: { host: string; session: string; cwd: string; pi?: 
               ),
           )}
         </dl>
-        {compacts !== undefined && (
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={compacts}
-              disabled={props.readOnly}
-              onChange={(e) => {
-                const enabled = e.target.checked;
-                setCompacts(enabled);
-                bridge.send(host, session, { type: "set_auto_compaction", enabled }).catch((e) => {
-                  setCompacts(!enabled);
-                  setProblem(message(e));
-                });
-              }}
-            />
-            <span>컨텍스트가 거의 차면 저절로 요약하기</span>
-          </label>
-        )}
       </div>
       <div className="actions">
         {stats?.sessionFile && <button onClick={() => void copy(stats.sessionFile!)}>파일 경로 복사</button>}
