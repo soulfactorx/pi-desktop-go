@@ -220,8 +220,7 @@ test("대화에서 찾고, 고른 글을 묻고, 코드와 답을 복사하고, 
   await menu(page, "HTML로 저장");
   expect(readFileSync(await (await saved).path(), "utf8")).toContain("<!doctype html>");
   await menu(page, "대화 정보");
-  await page.getByLabel("컨텍스트가 거의 차면").uncheck();
-  await expect(page.getByLabel("컨텍스트가 거의 차면")).not.toBeChecked();
+  await expect(page.getByRole("dialog", { name: "대화 정보" })).toContainText("1k / 200k");
 });
 
 test("오류로 끝난 질문을 다시 쓰고, 실행한 명령을 멈춘다", async ({ page }) => {
@@ -309,13 +308,47 @@ test("무엇이든 찾아 하고, 화면 모양을 바꾸고, 새 폴더를 만�
 
 test("모델과 생각 수준을 고르고, 사용량을 보인다", async ({ page }) => {
   await openFolder(page);
-  await expect(page.getByText("12% / 200k · $0.500")).toBeVisible();
+  await expect(page.getByRole("button", { name: "컨텍스트" })).toContainText("12% / 200k");
+  await expect(page.getByText("$0.500")).toBeVisible();
   await page.getByLabel("생각 수준").selectOption({ label: "생각 높음" });
   await say(page, "/model");
   await page.getByLabel("모델 찾기").fill("둘");
   await page.getByLabel("모델 찾기").press("Enter");
   await expect(page.getByRole("button", { name: "모델 고르기" })).toContainText("모델 둘");
   await expect(page.getByLabel("생각 수준")).toHaveValue("high");
+});
+
+test("무엇이 컨텍스트를 차지하는지 보고, 남길 것을 적어 요약한다", async ({ page }) => {
+  mkdirSync(join(home, "agent"), { recursive: true });
+  writeFileSync(join(home, "agent", "settings.json"), JSON.stringify({ compaction: { reserveTokens: 50000 } }));
+  await openFolder(page);
+  await say(page, "가".repeat(400));
+  await expect(log(page)).toContainText("메아리: 가");
+  await settled(page);
+  await page.getByRole("button", { name: "컨텍스트" }).click();
+  const box = page.getByRole("dialog", { name: "컨텍스트" });
+  await expect(box.getByRole("row", { name: "질문" })).toContainText("300");
+  await expect(box.getByRole("row", { name: "남은 자리" })).toContainText("199k");
+  await expect(box).toContainText("150k 토큰(75.0%)을 넘으면");
+  await box.getByLabel("컨텍스트가 거의 차면").uncheck();
+  await page.keyboard.press("Escape");
+  await say(page, "/context");
+  await expect(box.getByLabel("컨텍스트가 거의 차면")).not.toBeChecked();
+  await box.getByLabel("요약에 꼭 남길 것").fill("바꾼 파일");
+  await box.getByRole("button", { name: "지금 요약하기" }).click();
+  await expect(box).toHaveCount(0);
+  await expect(log(page)).toContainText("요약했습니다: 바꾼 파일");
+});
+
+test("지난 대화를 열어도 무엇이 컨텍스트를 차지하는지 본다", async ({ page }) => {
+  await openFolder(page);
+  await say(page, "가".repeat(400));
+  await expect(log(page)).toContainText("메아리: 가");
+  await settled(page);
+  await page.getByRole("button", { name: "대화 닫기" }).first().click();
+  await page.getByRole("region", { name: "지난 대화" }).getByRole("button", { name: /가가가/ }).click();
+  await page.getByRole("button", { name: "컨텍스트" }).click();
+  await expect(page.getByRole("dialog", { name: "컨텍스트" }).getByRole("row", { name: "질문" })).toContainText("300");
 });
 
 test("모델 목록이 늦게 와도, 그 전에 누른 Enter가 모델을 고른다", async ({ page }) => {

@@ -1,6 +1,7 @@
 import {
   AppWindow,
   Braces,
+  ChartPie,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -39,6 +40,7 @@ import { About } from "./About";
 import { approvalOf, optionOf } from "./approval";
 import { formatTokens, lastFailed, type AssistantBlock, type ChatItem } from "./chat-state";
 import { Composer } from "./Composer";
+import { Context } from "./Context";
 import { parse } from "./input";
 import type { Picture } from "./images";
 import { Find } from "./Find";
@@ -117,7 +119,7 @@ export function Chat(props: {
   known.current = props.summary ?? known.current ?? state?.session;
   const { cwd = "", sessionFile: file, title } = known.current ?? {};
   const { info, refresh, rereadModels } = useInfo(host, session, `${chat.running} ${snapshots} ${state?.online}`);
-  const [panel, setPanel] = useState<"model" | "tree" | "name" | "events" | "about" | "folder">();
+  const [panel, setPanel] = useState<"model" | "tree" | "name" | "events" | "about" | "context" | "folder">();
   const [fill, setFill] = useState<{ text: string; quote?: boolean }>();
   const [finding, setFinding] = useState(false);
   /** Typed after /model */
@@ -194,6 +196,7 @@ export function Chat(props: {
       setPanel("model");
     } else if (command === "tree" || command === "fork") setPanel("tree");
     else if (command === "session") setPanel("about");
+    else if (command === "context") setPanel("context");
     else if (command === "copy") await copyAnswer();
     else if (command === "export") void run(savePage());
     else if (command === "clone") await clone();
@@ -247,6 +250,7 @@ export function Chat(props: {
   const cardWork = useMemo(() => ({ stopBash: shut ? undefined : stopBash, openFile: viewer ? undefined : (args: unknown) => setOpened(placeOf(args, cwd) ?? "") }), [shut, stopBash, viewer, cwd]);
   const items: MenuItem[] = [
     { label: "대화에서 찾기", icon: <Search />, run: () => setFinding(true) },
+    { label: "컨텍스트", icon: <ChartPie />, run: () => setPanel("context"), disabled: ended },
     { label: "대화 정보", icon: <Info />, run: () => setPanel("about"), disabled: ended },
     ...(viewer
       ? []
@@ -287,6 +291,7 @@ export function Chat(props: {
     return () => removeEventListener("keydown", onKey);
   }, [viewer, shut]);
 
+  const used = info.context?.percent ?? 0;
   /** The model, how hard it thinks, and what was used */
   const facts = info.loaded && (
     <div className="info">
@@ -308,13 +313,17 @@ export function Chat(props: {
           ))}
         </select>
       )}
-      <span className="usage" title="쓴 컨텍스트와 비용">
-        {info.context && (info.context.percent === null ? "–" : `${Math.round(info.context.percent)}%`)}
-        <span>
-          {info.context && ` / ${formatTokens(info.context.contextWindow)}`}
-          {info.cost ? ` · $${info.cost.toFixed(info.cost < 1 ? 3 : 2)}` : ""}
+      <button type="button" className="ghost usage" title="무엇이 컨텍스트를 차지하는지 보기" onClick={() => setPanel("context")}>
+        컨텍스트{" "}
+        <progress className={used >= 80 ? "full" : undefined} max={100} value={used} aria-hidden />
+        {info.context?.percent == null ? "–" : `${Math.round(used)}%`}
+        {info.context && <span> / {formatTokens(info.context.contextWindow)}</span>}
+      </button>
+      {!!info.cost && (
+        <span className="cost" title="이 대화에 쓴 비용">
+          ${info.cost.toFixed(info.cost < 1 ? 3 : 2)}
         </span>
-      </span>
+      )}
     </div>
   );
 
@@ -517,7 +526,30 @@ export function Chat(props: {
           onClose={() => setPanel(undefined)}
         />
       )}
-      {panel === "about" && <About host={host} session={session} cwd={cwd} pi={known.current?.piVersion} readOnly={readOnly} onClose={() => setPanel(undefined)} />}
+      {panel === "about" && <About host={host} session={session} cwd={cwd} pi={known.current?.piVersion} onClose={() => setPanel(undefined)} />}
+      {panel === "context" && (
+        <Context
+          host={host}
+          session={session}
+          cwd={cwd}
+          info={info}
+          readOnly={readOnly}
+          running={chat.running}
+          onCompact={(instructions) => {
+            setPanel(undefined);
+            void compact(instructions);
+          }}
+          onSettings={
+            viewer
+              ? undefined
+              : () => {
+                  setPanel(undefined);
+                  props.onSettings();
+                }
+          }
+          onClose={() => setPanel(undefined)}
+        />
+      )}
       {panel === "events" && <Events host={host} session={session} last={chat.lastSeq} onClose={() => setPanel(undefined)} />}
       {panel === "tree" && (
         <TreePanel

@@ -12,6 +12,7 @@ export type Parsed =
 /** Commands of Pi's terminal that Pi doesn't know in RPC mode: the app does them. */
 export const APP_COMMANDS: PiCommand[] = [
   { name: "compact", description: "컨텍스트를 요약해 줄입니다 (뒤에 지시를 쓸 수 있습니다)", source: "app" },
+  { name: "context", description: "무엇이 컨텍스트를 차지하는지 봅니다", source: "app" },
   { name: "model", description: "모델을 고릅니다", source: "app" },
   { name: "tree", description: "대화의 갈래를 봅니다", source: "app" },
   { name: "new", description: "같은 폴더에서 새 대화를 엽니다", source: "app" },
