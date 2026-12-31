@@ -91,6 +91,20 @@ test("물으면 답이 오고, Shift+Enter는 줄을 바꾼다", async ({ page }
   await expect(page.getByRole("navigation")).toContainText("안녕 Pi");
 });
 
+test("질문과 답마다 시각이 나오고, 지난 날의 것은 날짜로 보인다", async ({ page }) => {
+  await openFolder(page);
+  await say(page, "안녕");
+  await expect(log(page)).toContainText("메아리: 안녕");
+  const times = [log(page).locator(".user time"), log(page).locator(".assistant time")];
+  for (const time of times) await expect(time).toHaveText(/^오늘 (오전|오후) \d+:\d\d$/);
+  await settled(page);
+
+  // The same conversation, two years on.
+  await page.clock.setFixedTime(new Date(Date.now() + 2 * 366 * 86_400_000));
+  await page.reload();
+  for (const time of times) await expect(time).toHaveText(/^\d{4}년 \d+월 \d+일 (오전|오후) \d+:\d\d$/);
+});
+
 test("두 창이 같은 답을 빠짐없이 보이고, 다시 열어도 이어진다", async ({ page, context }) => {
   await openFolder(page);
   await say(page, "세기");
