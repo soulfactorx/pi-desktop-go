@@ -38,7 +38,7 @@ export type ChatItem =
       done: boolean;
       stopReason?: string;
       errorMessage?: string;
-      /** When it ended (ms) */
+      /** When it began (ms): Pi stamps an answer as it asks the model */
       at?: number;
       /** Tokens and cost of this answer alone */
       usage?: MessageUsage;

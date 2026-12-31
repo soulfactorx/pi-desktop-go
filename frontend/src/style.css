@@ -211,7 +211,7 @@ main > .banner { margin: 10px 16px 0; }
 .user { background: var(--raised); border-radius: 16px 16px 4px 16px; padding: 9px 15px; margin-left: auto !important; width: fit-content; max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .user img { display: block; max-width: 100%; max-height: 260px; border-radius: 8px; }
 .user.waiting { opacity: 0.65; }
-.user small { display: block; color: var(--soft); }
+.user small { display: block; color: var(--soft); font-size: 12px; user-select: none; -webkit-user-select: none; }
 .user { position: relative; }
 .manage-turn { position: absolute; right: calc(100% + 4px); bottom: 2px; padding: 4px 6px; color: var(--soft); }
 .usage { color: var(--soft); font-size: 12px; }
